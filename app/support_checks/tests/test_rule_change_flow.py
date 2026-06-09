@@ -5088,6 +5088,45 @@ test("Phase reconcile stale string expectation", match("Pak Choi 250g klass 1 IC
         self.assertIn("regen --check", result.stdout)
         self.assertIn("gates --track B", result.stdout)
 
+    def test_dm_matcher_cache_handoff_formats_stale_state(self) -> None:
+        text = dm_cli._format_matcher_cache_handoff({
+            "cache": {
+                "status": "stale",
+                "needed_refreshes": ["compiled_offer_match_data", "recipe_offer_cache"],
+            },
+            "tables": {
+                "compiled_recipe_match_data": {"status": "fresh", "needed_refresh": None},
+                "compiled_offer_match_data": {
+                    "status": "stale",
+                    "needed_refresh": "compile_offers",
+                },
+                "compiled_recipe_term_index": {"status": "fresh", "needed_refresh": None},
+                "compiled_offer_term_index": {
+                    "status": "stale",
+                    "needed_refresh": "refresh_offer_terms",
+                },
+                "recipe_offer_cache": {
+                    "status": "stale",
+                    "needed_refresh": "full_cache_rebuild",
+                },
+            },
+            "ui_validation_status": "stale",
+            "prod_image": {
+                "status": "release_pending",
+                "head": "abc1234",
+                "latest_tag": "v1.0.12",
+                "commits_since_tag": 3,
+                "next_action": "build/release a new prod image before expecting prod behavior",
+            },
+        })
+
+        self.assertIn("matcher cache handoff", text)
+        self.assertIn("compiled_offer_match_data: stale -> compile_offers", text)
+        self.assertIn("recipe_offer_cache: stale -> full_cache_rebuild", text)
+        self.assertIn("dev UI/cache-backed validation: stale until cache rebuild/reload", text)
+        self.assertIn("future prod image: release_pending", text)
+        self.assertIn("commits since latest tag: 3", text)
+
     def test_dm_matcher_fixture_make_negative_rewrites_source_and_json(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tree_root = Path(tmp)

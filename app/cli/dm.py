@@ -1442,6 +1442,184 @@ def _matcher_relevant_changed_paths(paths: MatcherPaths) -> tuple[tuple[str, ...
     return tuple(path for path in changed_paths if _matcher_relevant_path(path)), None
 
 
+def _git_count(paths: MatcherPaths, args: list[str]) -> int | None:
+    output, error = _git_output(paths, args)
+    if error is not None or output is None:
+        return None
+    try:
+        return int(output.strip() or "0")
+    except ValueError:
+        return None
+
+
+def _matcher_prod_image_handoff(paths: MatcherPaths) -> dict[str, Any]:
+    head, head_error = _git_output(paths, ["rev-parse", "--short", "HEAD"])
+    if head_error is not None:
+        return {
+            "status": "unknown",
+            "reason": head_error,
+            "next_action": "check release/image state outside dm matcher",
+        }
+
+    latest_tag, tag_error = _git_output(paths, ["describe", "--tags", "--abbrev=0"])
+    changed_paths, status_error = _matcher_relevant_changed_paths(paths)
+    if tag_error is not None:
+        return {
+            "status": "unknown",
+            "head": head,
+            "reason": tag_error,
+            "next_action": "no local release tag found; verify prod image manually",
+        }
+    if status_error is not None:
+        return {
+            "status": "unknown",
+            "head": head,
+            "latest_tag": latest_tag,
+            "reason": status_error,
+            "next_action": "git status unavailable; verify prod image manually",
+        }
+
+    commits_since_tag = _git_count(paths, ["rev-list", "--count", f"{latest_tag}..HEAD"])
+    if changed_paths:
+        return {
+            "status": "needs_commit_then_release",
+            "head": head,
+            "latest_tag": latest_tag,
+            "commits_since_tag": commits_since_tag,
+            "matcher_relevant_uncommitted": len(changed_paths),
+            "sample": list(changed_paths[:5]),
+            "next_action": "commit matcher changes, then build/release a new prod image before expecting prod behavior",
+        }
+    if commits_since_tag and commits_since_tag > 0:
+        return {
+            "status": "release_pending",
+            "head": head,
+            "latest_tag": latest_tag,
+            "commits_since_tag": commits_since_tag,
+            "next_action": "build/release a new prod image before expecting prod behavior",
+        }
+    return {
+        "status": "matches_latest_tag",
+        "head": head,
+        "latest_tag": latest_tag,
+        "commits_since_tag": commits_since_tag or 0,
+        "next_action": None,
+    }
+
+
+def _matcher_cache_handoff_report(paths: MatcherPaths) -> dict[str, Any]:
+    try:
+        from support_checks.matcher_layer_diagnostics import check_cache_freshness
+    except Exception as exc:  # pragma: no cover - import depends on runtime env
+        cache = {
+            "status": "unavailable",
+            "blocked": False,
+            "error": f"{type(exc).__name__}: {exc}",
+            "tables": {},
+        }
+    else:
+        cache = check_cache_freshness()
+
+    tables = cache.get("tables") if isinstance(cache, Mapping) else {}
+    table_status = {
+        str(table_name): {
+            "status": table_result.get("status"),
+            "needed_refresh": table_result.get("needed_refresh"),
+        }
+        for table_name, table_result in (tables or {}).items()
+        if isinstance(table_result, Mapping)
+    }
+    active_cache = table_status.get("recipe_offer_cache", {})
+    active_cache_status = active_cache.get("status") or cache.get("status") or "unknown"
+    ui_status = (
+        "fresh"
+        if active_cache_status == "fresh"
+        else "stale"
+        if active_cache_status in {"stale", "missing"}
+        else "unknown"
+    )
+    return {
+        "cache": cache,
+        "tables": table_status,
+        "active_cache_status": active_cache_status,
+        "ui_validation_status": ui_status,
+        "prod_image": _matcher_prod_image_handoff(paths),
+    }
+
+
+def _format_matcher_cache_handoff(report: Mapping[str, Any]) -> str:
+    cache = report.get("cache") if isinstance(report.get("cache"), Mapping) else {}
+    tables = report.get("tables") if isinstance(report.get("tables"), Mapping) else {}
+    needed_refreshes = cache.get("needed_refreshes") or []
+    lines = [
+        "",
+        "=== matcher cache handoff (read-only) ===",
+        "Semantic gates can pass before dev/prod cache state has caught up.",
+    ]
+    if cache.get("status") == "unavailable":
+        lines.extend([
+            "freshness: unavailable",
+            f"  error: {cache.get('error') or '-'}",
+        ])
+    else:
+        lines.extend([
+            f"freshness: {cache.get('status') or 'unknown'}",
+            "compiled data / term indexes / active cache:",
+        ])
+        for table_name in (
+            "compiled_recipe_match_data",
+            "compiled_offer_match_data",
+            "compiled_recipe_term_index",
+            "compiled_offer_term_index",
+            "recipe_offer_cache",
+        ):
+            table = tables.get(table_name, {})
+            status = table.get("status", "unknown")
+            needed = table.get("needed_refresh")
+            suffix = f" -> {needed}" if needed else ""
+            lines.append(f"  {table_name}: {status}{suffix}")
+        if needed_refreshes:
+            lines.append("needed refreshes: " + ", ".join(str(item) for item in needed_refreshes))
+        else:
+            lines.append("needed refreshes: -")
+
+    ui_status = report.get("ui_validation_status") or "unknown"
+    if ui_status == "fresh":
+        lines.append("dev UI/cache-backed validation: fresh")
+    elif ui_status == "stale":
+        lines.extend([
+            "dev UI/cache-backed validation: stale until cache rebuild/reload",
+            "  next: docker compose exec -T -w /app web python support_checks/dev_reload_high_resources.py",
+        ])
+    else:
+        lines.append("dev UI/cache-backed validation: unknown")
+
+    prod = report.get("prod_image") if isinstance(report.get("prod_image"), Mapping) else {}
+    prod_status = prod.get("status") or "unknown"
+    prod_line = f"future prod image: {prod_status}"
+    if prod.get("latest_tag") or prod.get("head"):
+        prod_line += f" (tag={prod.get('latest_tag') or '-'}, head={prod.get('head') or '-'})"
+    lines.append(prod_line)
+    if prod.get("commits_since_tag") is not None:
+        lines.append(f"  commits since latest tag: {prod.get('commits_since_tag')}")
+    if prod.get("matcher_relevant_uncommitted"):
+        lines.append(f"  matcher-relevant uncommitted paths: {prod.get('matcher_relevant_uncommitted')}")
+    if prod.get("next_action"):
+        lines.append(f"  next: {prod.get('next_action')}")
+    lines.append("========================================")
+    return "\n".join(lines)
+
+
+def _print_matcher_cache_handoff(paths: MatcherPaths) -> None:
+    try:
+        report = _matcher_cache_handoff_report(paths)
+        typer.echo(_format_matcher_cache_handoff(report))
+    except Exception as exc:  # pragma: no cover - handoff must never fail green gates
+        typer.echo("", err=True)
+        typer.echo("matcher cache handoff unavailable:", err=True)
+        typer.echo(f"  {type(exc).__name__}: {exc}", err=True)
+
+
 def _repo_rel(path: Path, *, repo_root: Path) -> str:
     try:
         return str(path.resolve().relative_to(repo_root.resolve()))
@@ -15366,6 +15544,7 @@ def matcher_session_finalize(
 
     state_path.unlink(missing_ok=True)
     typer.echo(f"\nMatcher session finalized; cleared {state_path}")
+    _print_matcher_cache_handoff(paths)
 
 
 @matcher_session_app.command("abort", help="Clear the matcher session marker without changing files.")
@@ -15650,12 +15829,15 @@ def matcher_gates(
         typer.Option("--report-root", help="Writable DEAL_MEALS_SUPPORT_REPORT_ROOT for generated reports."),
     ] = None,
 ) -> None:
+    raw_args = _raw_args(ctx)
     status = _run_support_check(
         "run_matcher_change_gates.py",
-        _raw_args(ctx),
+        raw_args,
         report_root=report_root,
         cwd=APP_DIR,
     )
+    if status == 0 and not any(arg == "--dry-run" or arg.startswith("--dry-run=") for arg in raw_args):
+        _print_matcher_cache_handoff(_paths(None))
     raise typer.Exit(status)
 
 

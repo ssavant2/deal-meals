@@ -2316,7 +2316,28 @@ Semantic fixture/parity can be checked without cache freshness, but release or
 cache-backed validation cannot. Any cache-gated check or UI validation after
 matcher code changes must run against a refreshed cache.
 
-Inspect cache freshness:
+`dm matcher gates` and `dm matcher batch finalize` now print a read-only cache
+handoff after successful semantic gates. Treat that block as a deployment/UI
+handoff, not as another semantic gate:
+
+- `compiled_recipe_match_data` / `compiled_offer_match_data`: compiled matcher
+  payload freshness.
+- `compiled_recipe_term_index` / `compiled_offer_term_index`: routing/index
+  freshness.
+- `recipe_offer_cache`: active cache used by the UI.
+- `dev UI/cache-backed validation`: whether UI checks are meaningful without a
+  dev reload/cache rebuild.
+- `future prod image`: local git/tag hint for whether a new prod image/release is
+  still needed. This is a local hint, not a GitHub/registry verification.
+
+If the handoff reports stale dev UI/cache-backed validation, rebuild the dev
+runtime/cache before judging UI behavior:
+
+```bash
+docker compose exec -T -w /app web python support_checks/dev_reload_high_resources.py
+```
+
+Inspect cache freshness manually when you need the raw JSON details:
 
 ```bash
 docker compose exec -T -w /app web python - <<'PY'
@@ -2326,22 +2347,15 @@ print(json.dumps(check_cache_freshness(), ensure_ascii=False, indent=2, sort_key
 PY
 ```
 
-If stale, or if matcher runtime code changed since the current cache was built,
-hot-reload matcher modules and rebuild the dev cache:
+For smaller non-batch checks, the lighter reload is:
 
 ```bash
 docker compose exec -T -w /app web python support_checks/dev_reload.py
 ```
 
-During batch reviews on the dev machine, prefer the high-resource variant for
-the end-of-batch reload:
-
-```bash
-docker compose exec -T -w /app web python support_checks/dev_reload_high_resources.py
-```
-
-Then rerun freshness diagnostics. Do not treat cache-backed validation as final
-until cache freshness is clean.
+During batch reviews on the dev machine, prefer the high-resource variant shown
+above for the end-of-batch reload. Then rerun freshness diagnostics. Do not
+treat cache-backed validation as final until cache freshness is clean.
 
 Then run the fixture/parity gates without `--skip-cache-freshness`:
 
