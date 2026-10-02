@@ -1,4 +1,16 @@
-FROM postgres:18.4-alpine3.23
+# Rebuild the upstream gosu 1.19 source with a patched Go toolchain.
+# The official PostgreSQL image bundles an older statically linked Go runtime.
+FROM golang:1.26.8-alpine3.23 AS gosu-build
+WORKDIR /src/gosu
+RUN wget -qO- https://github.com/tianon/gosu/archive/6456aaa0f3c854d199d0f037f068eb97515b7513.tar.gz | \
+    tar -xz --strip-components=1 && \
+    CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/gosu .
+
+FROM postgres:18.6-alpine3.23
+
+RUN apk upgrade --no-cache
+COPY --from=gosu-build /out/gosu /usr/local/bin/gosu
+RUN gosu nobody true
 
 # Bake first-run schema + security setup into the Postgres image.
 # PostgreSQL only executes these scripts when PGDATA is empty.

@@ -13,10 +13,12 @@ services:
 
   web:
     container_name: deal-meals-dev-web
+    image: ghcr.io/ssavant2/deal-meals:${DEAL_MEALS_VERSION:-latest}-dev
     build:
       context: .
       args:
         INSTALL_DEV_TOOLS: "true"
+        RELEASE_VERSION: ${DEAL_MEALS_VERSION:-dev}
     mem_limit: 1536m
     environment:
       DEAL_MEALS_VERSION: ${DEAL_MEALS_VERSION:-dev}

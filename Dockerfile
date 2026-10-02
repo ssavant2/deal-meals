@@ -1,11 +1,11 @@
-FROM python:3.14.5-slim-trixie
+FROM python:3.14.8-slim-trixie
 
 ARG RELEASE_VERSION=""
 ARG INSTALL_DEV_TOOLS="false"
 
 # Install system dependencies for Playwright
 ENV DEBIAN_FRONTEND=noninteractive
-RUN apt-get update && apt-get install -y \
+RUN apt-get update && apt-get upgrade -y && apt-get install -y \
     wget \
     gnupg \
     gosu \
@@ -31,11 +31,12 @@ RUN if [ "$INSTALL_DEV_TOOLS" = "true" ]; then git config --system --add safe.di
 WORKDIR /app
 
 # Install uv (fast Python package manager, written in Rust)
-COPY --from=ghcr.io/astral-sh/uv:0.11.19 /uv /usr/local/bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.12.22 /uv /usr/local/bin/uv
 
 # Install Python dependencies
-COPY app/requirements.txt .
-RUN uv pip install --no-cache-dir --system -r requirements.txt
+COPY app/requirements.txt app/requirements.lock ./
+RUN uv pip install --no-cache-dir --system --require-hashes -r requirements.lock && \
+    uv pip uninstall --system pip
 
 # Create non-root user (uid 1000 matches typical host user for volume mounts)
 RUN useradd -m -u 1000 -s /bin/bash appuser

@@ -20,6 +20,7 @@ __pycache__/
 *.py[cod]
 
 # Dev-only files
+app/.dm/
 .claude/
 CODEX.md
 CLAUDE.md
