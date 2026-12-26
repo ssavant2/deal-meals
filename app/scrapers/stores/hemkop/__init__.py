@@ -286,11 +286,12 @@ class HemkopStore(StorePlugin):
 
         try:
             from playwright.async_api import async_playwright
+            from browser_service.client import launch_chromium
 
             logger.info("Resolving delivery store from configured address")
 
             async with async_playwright() as p:
-                browser = await p.chromium.launch(headless=True)
+                browser = await launch_chromium(p, headless=True)
                 context = await browser.new_context(
                     viewport={'width': 1280, 'height': 900},
                     user_agent='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'

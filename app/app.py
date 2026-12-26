@@ -518,6 +518,10 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning(f"Recipe source sync at startup failed (non-critical): {e}")
 
+    # Must run before the scheduler, whose jobs may need the browser
+    from browser_service.egress_proxy import start_in_background as start_browser_proxy
+    start_browser_proxy()
+
     # Start scheduler
     if SCHEDULER_AVAILABLE:
         try:

@@ -32,6 +32,7 @@ USAGE:
 """
 
 from playwright.async_api import async_playwright, Browser
+from browser_service.client import launch_chromium
 from loguru import logger
 from typing import Optional, List
 import asyncio
@@ -99,7 +100,7 @@ class AsyncBrowserManager:
             if self.slow_mo:
                 launch_options["slow_mo"] = self.slow_mo
             
-            self.browser = await self.playwright.chromium.launch(**launch_options)
+            self.browser = await launch_chromium(self.playwright, **launch_options)
             
             logger.success(f"✅ Shared async browser started (headless={self.headless})")
             return self.browser

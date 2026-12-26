@@ -129,7 +129,8 @@ heavier rebuild runs while the app is not being actively used.
   longer and can make the web UI less responsive while they run.
 
 The release compose file uses conservative container limits: 1536 MiB for the
-web container and 512 MiB for PostgreSQL. As a practical sizing rule, budget
+web container, 1536 MiB for the browser container (only used while scraping) and
+512 MiB for PostgreSQL. As a practical sizing rule, budget
 about 1 GiB of web-container memory per 10,000 active recipes. The bundled
 1536 MiB web limit is therefore intended for roughly 15,000 active recipes with
 the default Swedish data shape and cache settings. Very large recipe libraries

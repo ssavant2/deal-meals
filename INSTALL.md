@@ -28,8 +28,9 @@ removes that retired container.
 
 Release 1.0.14 changes the compose file: a short-lived `migrate` container now
 updates the database schema, and the web app no longer receives the database
-admin password. Your `.env` stays the same. An old compose file keeps working,
-but without this protection.
+admin password. The browser used for scraping also moves to its own `browser`
+container without access to your home network. Your `.env` stays the same. An old
+compose file keeps working, but without these protections.
 
 ---
 
@@ -150,6 +151,7 @@ docker compose logs web --tail 20
 |-------------------|-----------------|---------|---------|
 | `deal-meals-web` | `deal-meals-dev-web` | web | FastAPI web server |
 | `deal-meals-db` | `deal-meals-dev-db` | db | PostgreSQL database |
+| `deal-meals-browser` | `deal-meals-dev-browser` | browser | Chromium for scraping, without network access of its own |
 | `deal-meals-migrate` | `deal-meals-dev-migrate` | migrate | Updates the database schema at `docker compose up`, then exits |
 | — | `deal-meals-dev-adminer` | adminer | Database admin UI (dev only, port 8071) |
 

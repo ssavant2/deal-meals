@@ -39,6 +39,12 @@ Within that model, the app still has several hardening measures in place.
   paths use the same SSRF-safe request hook so redirects are checked too.
 - **Custom recipe URL checks.** "My Recipes" validates user-provided recipe URLs
   before fetching them, and validates final URLs after redirects.
+- **Isolated browser.** Chromium runs in the separate `browser` container, which
+  has no network, credentials, app data or published ports. Its only way out is a
+  proxy in `web` that looks up each address itself, refuses everything except
+  public IPv4 addresses on ports 80 and 443, and connects to exactly the address
+  it checked. A website that breaks out of Chromium therefore cannot reach the
+  app, the database, the server or the home network.
 - **Image download checks.** Recipe image downloads validate URLs before fetching
   remote images.
 - **Isolated image processing.** Each downloaded image is converted in its own
@@ -64,6 +70,10 @@ The standalone production compose file uses:
 
 The app and access logs each keep at most 10 rotated files of 10 MB and nothing
 older than 7 days, checked at each rotation.
+
+The `browser` container is stricter: no network, no capabilities, a read-only
+file system and a non-root user. It shares one 1 MB in-memory folder with `web`,
+which only holds the two sockets they use to talk to each other.
 
 The database image also runs with dropped capabilities and an unpublished
 PostgreSQL port.
@@ -95,7 +105,10 @@ PostgreSQL port.
   theory let a malicious website read data from the app through a visitor's
   browser. This is unlikely for a home network app, HTTPS normally prevents it,
   and the origin validation still blocks changes.
-- The SSRF protection is appropriate for the app's current threat model, but it
-  does not pin the final TCP connection to a previously resolved IP.
-- The Playwright fallback for "My Recipes" is treated as an accepted residual
-  risk in the current LAN-only model.
+- The SSRF protection for `httpx` requests is appropriate for the app's current
+  threat model, but it does not pin the final TCP connection to a previously
+  resolved IP. The browser proxy does.
+- With a compose file from before 1.0.14 there is no `browser` container.
+  Chromium then runs inside `web` as before, and the app logs a warning.
+- Custom scrapers that call `p.chromium.launch()` directly also run Chromium
+  inside `web`. Use `launch_chromium()` instead, see `docs/HOW_TO_ADD_SCRAPERS.md`.

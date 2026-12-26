@@ -875,6 +875,7 @@ class ICAStore(StorePlugin):
             store_name: Store name to search for (e.g., "Maxi ICA Stormarknad Göteborg")
         """
         from playwright.async_api import async_playwright
+        from browser_service.client import launch_chromium
         import json
 
         if not postal_code:
@@ -885,7 +886,8 @@ class ICAStore(StorePlugin):
 
         try:
             async with async_playwright() as p:
-                browser = await p.chromium.launch(
+                browser = await launch_chromium(
+                    p,
                     headless=True,
                     args=["--no-sandbox", "--disable-setuid-sandbox"]
                 )
@@ -2139,9 +2141,10 @@ class ICAStore(StorePlugin):
 
         try:
             from playwright.async_api import async_playwright
+            from browser_service.client import launch_chromium
 
             async with async_playwright() as p:
-                browser = await p.chromium.launch(headless=True)
+                browser = await launch_chromium(p, headless=True)
                 page = await browser.new_page()
 
                 # Load store search page
@@ -2181,9 +2184,11 @@ class ICAStore(StorePlugin):
 
         try:
             from playwright.async_api import async_playwright
+            from browser_service.client import launch_chromium
 
             async with async_playwright() as p:
-                browser = await p.chromium.launch(
+                browser = await launch_chromium(
+                    p,
                     headless=True,
                     args=["--no-sandbox", "--disable-setuid-sandbox"]
                 )

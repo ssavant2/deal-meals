@@ -85,6 +85,48 @@ services:
     entrypoint: ["python", "startup_migrations.py"]
     restart: "no"
 
+  # Chromium for scraping. It opens third-party websites, so it runs without
+  # credentials, files or network. Its only way out is a proxy in web that
+  # allows public internet addresses and blocks the home network.
+  browser:
+    container_name: deal-meals-browser
+    image: ghcr.io/ssavant2/deal-meals:${DEAL_MEALS_VERSION:-latest}
+    network_mode: none
+    # A single page with many products can need about 1 GB
+    mem_limit: 1536m
+    pids_limit: 600
+    cpu_shares: 512
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m
+    user: "1000:1000"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+    environment:
+      BROWSER_SOCKET_DIR: /browser-socket
+      HOME: /tmp
+      PLAYWRIGHT_BROWSERS_PATH: /home/appuser/.cache/ms-playwright
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - browser_socket:/browser-socket
+    working_dir: /app
+    entrypoint: ["python", "-m", "browser_service.server"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-m", "browser_service.server", "--check"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
   web:
     container_name: deal-meals-web
     image: ghcr.io/ssavant2/deal-meals:${DEAL_MEALS_VERSION:-latest}
@@ -117,6 +159,8 @@ services:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
+      browser:
+        condition: service_started
     networks:
       - backend
     env_file:
@@ -132,6 +176,7 @@ services:
       UVICORN_RELOAD: "false"
       PYTHONDONTWRITEBYTECODE: "1"
       SKIP_VENDOR_SYNC: "true"
+      BROWSER_SOCKET_DIR: /browser-socket
       CACHE_REBUILD_MAX_WORKERS: ${CACHE_REBUILD_MAX_WORKERS:-3}
       CACHE_DELTA_VERIFICATION_MAX_WORKERS: ${CACHE_DELTA_VERIFICATION_MAX_WORKERS:-3}
       CACHE_REBUILD_CANDIDATE_DATA_SOURCE: ${CACHE_REBUILD_CANDIDATE_DATA_SOURCE:-db_candidates}
@@ -141,6 +186,7 @@ services:
       - recipe_images:/app/static/recipe_images
       - logs:/app/logs
       - data:/app/data
+      - browser_socket:/browser-socket
       - ./certs:/certs
     working_dir: /app
     command: python app.py
@@ -153,6 +199,14 @@ services:
       start_period: 40s
 
 volumes:
+  # Shared folder for the two sockets between web and browser. Kept in memory
+  # and limited to 1 MB.
+  browser_socket:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: "size=1m,uid=1000,gid=1000,mode=0700"
   postgres_data:
   recipe_images:
   logs:

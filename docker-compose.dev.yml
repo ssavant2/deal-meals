@@ -15,6 +15,10 @@ services:
     container_name: deal-meals-dev-migrate
     image: ghcr.io/ssavant2/deal-meals:${DEAL_MEALS_VERSION:-latest}-dev
 
+  browser:
+    container_name: deal-meals-dev-browser
+    image: ghcr.io/ssavant2/deal-meals:${DEAL_MEALS_VERSION:-latest}-dev
+
   web:
     container_name: deal-meals-dev-web
     image: ghcr.io/ssavant2/deal-meals:${DEAL_MEALS_VERSION:-latest}-dev

@@ -31,6 +31,7 @@ CHECKS = [
     "run_compose_credential_checks.py",
     "run_recipe_image_processing_checks.py",
     "run_certificate_schedule_log_checks.py",
+    "run_browser_isolation_checks.py",
     "run_candidate_term_detail_checks.py",
     "run_candidate_refresh_guard_checks.py",
     "run_recipe_ingredient_term_map_checks.py",

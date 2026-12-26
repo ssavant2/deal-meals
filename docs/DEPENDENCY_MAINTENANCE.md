@@ -36,6 +36,10 @@ build applies Alpine package upgrades and rebuilds the upstream gosu 1.20
 source at a pinned commit with Go 1.27.5 to patch its embedded runtime. It uses uv
 and removes the unused pip installation and its vendored packages.
 
+The `web` and `browser` containers must run the same image, since Playwright
+requires the same version on both sides. After a Playwright update, recreate both
+with `docker compose up -d`.
+
 Before releasing, back up the dev database, verify the built images, run the
 app support checks in dev, and run a vulnerability scan. The schema contract
 check requires the repository's `database/init.sql`; the dev `/repo` mount

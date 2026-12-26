@@ -430,13 +430,14 @@ class MyRecipesScraper:
 
         try:
             from playwright.async_api import async_playwright
+            from browser_service.client import launch_chromium
         except ImportError:
             logger.warning("Playwright not installed — cannot use fallback for JS-rendered pages")
             return None
 
         try:
             async with async_playwright() as p:
-                browser = await p.chromium.launch(headless=True)
+                browser = await launch_chromium(p, headless=True)
                 page = await browser.new_page()
 
                 try:

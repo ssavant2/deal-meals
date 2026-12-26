@@ -398,12 +398,11 @@ Does the store have a public REST/JSON API?
 - **Playwright** is only for sites where products are loaded by JavaScript (React/Vue/Angular SPAs, infinite scroll)
 - **Check for hidden APIs** before resorting to Playwright — open browser DevTools → Network tab → filter XHR/Fetch. Many "JavaScript-rendered" sites actually load data from JSON APIs that you can call directly with httpx
 - **Hybrid approach** is valid — Willys uses httpx for physical store API data AND Playwright for e-commerce infinite scroll, selected by user config
-- **Docker/read-only runtime:** If you launch Chromium directly, use the same
-  Docker-safe args as `app/async_browser.py` unless the site needs something
-  different: `--disable-dev-shm-usage`, `--no-sandbox`,
-  `--disable-setuid-sandbox`, and `--disable-gpu`. Keep browser scratch files
-  under `/tmp`/`tempfile`, and avoid persistent profiles or downloads next to
-  the scraper module.
+- **Open the browser with `launch_chromium(p, headless=True)`** from
+  `browser_service.client`, not with `p.chromium.launch(...)`. It uses the
+  isolated `browser` container, which can only reach public internet addresses
+  on ports 80 and 443. Keep temporary files under `/tmp`/`tempfile`, and avoid
+  persistent profiles or downloads next to the scraper module.
 
 ### 1.10 Multi-Buy Offers
 
@@ -449,22 +448,15 @@ The caller (websocket router) wraps your `scrape_offers()` in a try/except. You 
 **Pattern:**
 
 ```python
-CHROMIUM_DOCKER_ARGS = [
-    "--disable-dev-shm-usage",
-    "--no-sandbox",
-    "--disable-setuid-sandbox",
-    "--disable-gpu",
-]
+from browser_service.client import launch_chromium
+from playwright.async_api import async_playwright
 
 async def scrape_offers(self, credentials=None):
     products = []
     browser = None
     try:
         async with async_playwright() as p:
-            browser = await p.chromium.launch(
-                headless=True,
-                args=CHROMIUM_DOCKER_ARGS,
-            )
+            browser = await launch_chromium(p, headless=True)
             page = await browser.new_page()
 
             # Navigate...
@@ -1220,26 +1212,18 @@ Common data issues:
 - The standalone Docker release runs `web` with a read-only root filesystem.
   Browser profiles, downloads, traces, screenshots, and temporary HTML dumps
   must go under `/tmp` or Python's `tempfile` module.
-- Direct `p.chromium.launch(...)` scrapers should use a consistent Docker arg
-  set. Start with:
 
-```python
-CHROMIUM_DOCKER_ARGS = [
-    "--disable-dev-shm-usage",  # use /tmp instead of Docker's small /dev/shm
-    "--no-sandbox",
-    "--disable-setuid-sandbox",
-    "--disable-gpu",
-]
-
-browser = await p.chromium.launch(
-    headless=True,
-    args=CHROMIUM_DOCKER_ARGS,
-)
-```
-
-- `AsyncBrowserManager` already uses this pattern. Prefer it for shared-browser
-  flows, and keep direct-launch scrapers consistent unless a site needs
-  different launch behavior.
+**Browser container:**
+- `launch_chromium()` starts Chromium in the `browser` container. At most three
+  browsers run at once; more scrapers wait for a free place.
+- `The browser container does not answer`: check `docker compose ps browser` and
+  `docker compose logs browser`.
+- `net::ERR_SOCKS_CONNECTION_FAILED`: the proxy could not reach the address or
+  refused it. Refused addresses are logged by `web` as `Browser request to ... blocked`.
+  Ad-blocking DNS on your network also causes this for ads and trackers, which is
+  harmless.
+- The proxy runs in the `web` server, so `web` must be running when you test a
+  scraper with `docker compose run --rm web ...`.
 
 **General Playwright tips:**
 - Use `locale='sv-SE'` in browser context for Swedish sites

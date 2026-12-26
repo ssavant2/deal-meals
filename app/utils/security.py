@@ -37,6 +37,15 @@ def get_allowed_origins() -> set:
 ALLOWED_ORIGINS = get_allowed_origins()
 
 
+def is_public_ip(address: str) -> bool:
+    """Return True for a normal public internet address.
+
+    Multicast must be checked separately, since Python counts it as global.
+    """
+    ip = ipaddress.ip_address(address)
+    return ip.is_global and not ip.is_multicast
+
+
 def is_safe_url(url: str) -> bool:
     """Check that a URL points to a public internet host, not internal/private networks."""
     try:
@@ -50,8 +59,7 @@ def is_safe_url(url: str) -> bool:
         if not results:
             return False
         for result in results:
-            ip = ipaddress.ip_address(result[4][0])
-            if not ip.is_global:
+            if not is_public_ip(result[4][0]):
                 return False
         return True
     except (socket.gaierror, ValueError, OSError):

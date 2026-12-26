@@ -854,9 +854,10 @@ class WillysStore(StorePlugin):
 
         try:
             from playwright.async_api import async_playwright
+            from browser_service.client import launch_chromium
 
             async with async_playwright() as p:
-                browser = await p.chromium.launch(headless=True)
+                browser = await launch_chromium(p, headless=True)
                 context = await browser.new_context(locale='sv-SE')
                 try:
                     # Load saved session cookies if available

@@ -45,6 +45,7 @@ SOURCE_URL = "https://www.coop.se/recept"
 """
 
 from playwright.async_api import async_playwright, TimeoutError as PlaywrightTimeout
+from browser_service.client import launch_chromium
 from loguru import logger
 from typing import Any, List, Dict, Optional, Tuple
 import asyncio
@@ -836,7 +837,7 @@ class CoopScraper:
                         pass
 
         async with async_playwright() as p:
-            browser = await p.chromium.launch(headless=True)
+            browser = await launch_chromium(p, headless=True)
             try:
                 # Split URLs among workers
                 url_chunks = [urls_to_scrape[i::batch_size] for i in range(batch_size)]
