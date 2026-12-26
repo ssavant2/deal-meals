@@ -71,8 +71,8 @@ reason = "persiljestjälkar ingredient should not match flavored butter/croutons
 id = "runtime_pnb_prosciutto"
 status = "active"
 keyword = "prosciutto"
-blockers = ["salami"]
-reason = "Combo charcuterie pack like 'Prosciutto Crudo Salami Milano 85g Negroni' is primarily a salami product — should not match plain prosciutto recipes"
+blockers = ["salami", "rollitos"]
+reason = "Combo charcuterie pack like 'Prosciutto Crudo Salami Milano 85g Negroni' is primarily a salami product — should not match plain prosciutto recipes; Combo charcuterie pack like 'Prosciutto Crudo Salami Milano 85g Negroni' is primarily a salami product — should not match plain prosciutto recipes; Cheese rolls wrapped in cured ham are a snack, not plain prosciutto."
 
 [[product_name_blockers]]
 id = "runtime_pnb_macadamianotter"
@@ -113,8 +113,8 @@ reason = "Bakmix Pannkakor (baking mix to make pancakes from scratch) is not a r
 id = "runtime_pnb_vitchoklad"
 status = "active"
 keyword = "vitchoklad"
-blockers = ["havregrynsgröt", "proteinpudding", "dessertsås", "dessertsås", "glass", "hallon"]
-reason = "Havregrynsgröt/proteinpudding/dessertsås with vit choklad as flavor are not actual white chocolate baking products — recipes wanting vit choklad need solid chocolate bar/chips for cooking or baking; glass products (Lejonet Björnen, etc.) should not match baking white chocolate ingredients; products with hallon in name alongside vit choklad are ice cream or flavored desserts, not baking white chocolate"
+blockers = ["havregrynsgröt", "proteinpudding", "dessertsås", "dessertsås", "glass", "hallon", "kvarg"]
+reason = "Havregrynsgröt/proteinpudding/dessertsås with vit choklad as flavor are not actual white chocolate baking products — recipes wanting vit choklad need solid chocolate bar/chips for cooking or baking; glass products (Lejonet Björnen, etc.) should not match baking white chocolate ingredients; products with hallon in name alongside vit choklad are ice cream or flavored desserts, not baking white chocolate; Havregrynsgröt/proteinpudding/dessertsås with vit choklad as flavor are not actual white chocolate baking products — recipes wanting vit choklad need solid chocolate bar/chips for cooking or baking; glass products (Lejonet Björnen, etc.) should not match baking white chocolate ingredients; products with hallon in name alongside vit choklad are ice cream or flavored desserts, not baking white chocolate; White-chocolate-flavored quark is not white chocolate."
 
 [[product_name_blockers]]
 id = "runtime_pnb_lask"
@@ -127,8 +127,8 @@ reason = "Tonic is quinine-based bitter water with minimal sugar — recipes cal
 id = "runtime_pnb_chili"
 status = "active"
 keyword = "chili"
-blockers = ["bärta"]
-reason = "Bärta is smoked tofu/seitan strips (vegan deli protein product). Bärta products with 'chili' in flavor name should not match generic chili-pepper recipes — protein products are functionally distinct from chili spice/vegetable."
+blockers = ["bärta", "con carn", "vannamei"]
+reason = "Bärta is smoked tofu/seitan strips (vegan deli protein product). Bärta products with 'chili' in flavor name should not match generic chili-pepper recipes — protein products are functionally distinct from chili spice/vegetable.; Bärta is smoked tofu/seitan strips (vegan deli protein product). Bärta products with 'chili' in flavor name should not match generic chili-pepper recipes — protein products are functionally distinct from chili spice/vegetable.; Chili-flavored ready products are not chili."
 
 [[product_name_blockers]]
 id = "runtime_pnb_sockerkaka"
@@ -162,8 +162,8 @@ reason = "Musli/Müsli (breakfast cereal) containing seeds is a carrier product 
 id = "runtime_pnb_chips"
 status = "active"
 keyword = "chips"
-blockers = ["tortilla", "tortillachips", "nacho", "nachochips", "nachos", "corn", "bananchips", "bananachips"]
-reason = "Tortilla/nacho chips (corn-based) and banana chips are distinct categories from potato chips. A recipe asking for 'lättsaltade chips' wants potato chips — not corn tortilla chips, nacho chips, or banana chips."
+blockers = ["tortilla", "tortillachips", "nacho", "nachochips", "nachos", "corn", "bananchips", "bananachips", "smör"]
+reason = "Tortilla/nacho chips (corn-based) and banana chips are distinct categories from potato chips. A recipe asking for 'lättsaltade chips' wants potato chips — not corn tortilla chips, nacho chips, or banana chips.; Tortilla/nacho chips (corn-based) and banana chips are distinct categories from potato chips. A recipe asking for 'lättsaltade chips' wants potato chips — not corn tortilla chips, nacho chips, or banana chips.; Butter-flavored crisps are not plain crisps."
 
 [[product_name_blockers]]
 id = "runtime_pnb_olivolja"
@@ -211,8 +211,8 @@ reason = "Müsli/granola containing pumpkin seeds is a composite cereal product,
 id = "runtime_pnb_limejuice"
 status = "active"
 keyword = "limejuice"
-blockers = ["coriander"]
-reason = "Coriander-lime cooking sauces (e.g. Coriander Lime El Taco Truck) are not pure limejuice. Mirrors existing PNB lime:{coriander}."
+blockers = ["coriander", "coconut"]
+reason = "Coriander-lime cooking sauces (e.g. Coriander Lime El Taco Truck) are not pure limejuice. Mirrors existing PNB lime:{coriander}.; Coriander-lime cooking sauces (e.g. Coriander Lime El Taco Truck) are not pure limejuice. Mirrors existing PNB lime:{coriander}.; Coconut/lime flavored ready products are not lime juice."
 
 [[product_name_blockers]]
 id = "runtime_pnb_banana"
@@ -330,8 +330,8 @@ reason = "Scamorza är rökt/lagrad italiensk ost — inte färsk mozzarella. Re
 id = "runtime_pnb_oliver"
 status = "active"
 keyword = "oliver"
-blockers = ["chili", "vitlök", "vitlök", "citron", "ört", "örter", "paprika", "fetaost", "feta", "grillad", "grillade", "torkad", "torkade", "snack", "havssalt", "provencal"]
-reason = "Plain oliver-recept ska inte matcha smaksatta (chili/vitlök/citron/ört/paprika/feta) eller process-behandlade (grillade/torkade) olivvarianter. Q80-9 Stefan-policy: skilj på färg + kärnor + smaksättning/process.; Snack-format/specialty seasoned oliver products (Snack Provencal, Snack Havssalt, Snackoliver) blocked from plain oliver ingredient — extends established Q80-9 specialty/process policy. Snack 70g servings are seasoned snack-format, not cooking olives."
+blockers = ["chili", "vitlök", "vitlök", "citron", "ört", "örter", "paprika", "fetaost", "feta", "grillad", "grillade", "torkad", "torkade", "snack", "havssalt", "provencal", "ost mix"]
+reason = "Plain oliver-recept ska inte matcha smaksatta (chili/vitlök/citron/ört/paprika/feta) eller process-behandlade (grillade/torkade) olivvarianter. Q80-9 Stefan-policy: skilj på färg + kärnor + smaksättning/process.; Snack-format/specialty seasoned oliver products (Snack Provencal, Snack Havssalt, Snackoliver) blocked from plain oliver ingredient — extends established Q80-9 specialty/process policy. Snack 70g servings are seasoned snack-format, not cooking olives.; Plain oliver-recept ska inte matcha smaksatta (chili/vitlök/citron/ört/paprika/feta) eller process-behandlade (grillade/torkade) olivvarianter. Q80-9 Stefan-policy: skilj på färg + kärnor + smaksättning/process.; Snack-format/specialty seasoned oliver products (Snack Provencal, Snack Havssalt, Snackoliver) blocked from plain oliver ingredient — extends established Q80-9 specialty/process policy. Snack 70g servings are seasoned snack-format, not cooking olives.; Cream-cheese-filled olives and olive/cheese snack mixes are not plain olives.; Olive/cheese snack mixes are not plain olives."
 
 [[product_name_blockers]]
 id = "runtime_pnb_mozzarellaost"
@@ -624,8 +624,8 @@ reason = "Still mineral water (Aqua d'Or stilla, Imsdal Källvatten Stilla) is n
 id = "runtime_pnb_pesto"
 status = "active"
 keyword = "pesto"
-blockers = ["tomat", "rosso", "rödpesto", "röd", "soltorkad", "soltorkade"]
-reason = "tomato-based pesto (Rosso, Soltorkad Tomat, Pesto Tomat) is a distinct product from plain basilika-pesto (Genovese). Plain 'pesto' ingredient defaults to basilika; tomato variants must be named explicitly."
+blockers = ["tomat", "rosso", "rödpesto", "röd", "soltorkad", "soltorkade", "calabrese", "tofu"]
+reason = "tomato-based pesto (Rosso, Soltorkad Tomat, Pesto Tomat) is a distinct product from plain basilika-pesto (Genovese). Plain 'pesto' ingredient defaults to basilika; tomato variants must be named explicitly.; tomato-based pesto (Rosso, Soltorkad Tomat, Pesto Tomat) is a distinct product from plain basilika-pesto (Genovese). Plain 'pesto' ingredient defaults to basilika; tomato variants must be named explicitly.; Calabrese and tofu pestos are flavored variants, not plain basil pesto."
 
 [[product_name_blockers]]
 id = "runtime_pnb_salsa"
@@ -687,8 +687,8 @@ reason = "Pinsasås Classico (plain) ska inte matcha smaksatta varianter Chili o
 id = "runtime_pnb_pepparkaka"
 status = "active"
 keyword = "pepparkaka"
-blockers = ["skumtomte", "basic"]
-reason = "Skumtomte Pepparkaka is a marshmallow candy, not a soft gingerbread — blocks via product name, not ingredient text; Mjuk pepparkaka ICA Basic is a ready-baked soft gingerbread cake (bread category); a 'Mix för Pepparkaka' baking-mix ingredient wants pantry baking mix, not the finished cake. Mirrors the sockerkaka ICA Basic ready-cake vs baking-mix separation."
+blockers = ["skumtomte", "basic", "finn crisp"]
+reason = "Skumtomte Pepparkaka is a marshmallow candy, not a soft gingerbread — blocks via product name, not ingredient text; Mjuk pepparkaka ICA Basic is a ready-baked soft gingerbread cake (bread category); a 'Mix för Pepparkaka' baking-mix ingredient wants pantry baking mix, not the finished cake. Mirrors the sockerkaka ICA Basic ready-cake vs baking-mix separation.; Skumtomte Pepparkaka is a marshmallow candy, not a soft gingerbread — blocks via product name, not ingredient text; Mjuk pepparkaka ICA Basic is a ready-baked soft gingerbread cake (bread category); a 'Mix för Pepparkaka' baking-mix ingredient wants pantry baking mix, not the finished cake. Mirrors the sockerkaka ICA Basic ready-cake vs baking-mix separation.; Gingerbread-flavored rye snacks are not gingerbread cookies."
 
 [[product_name_blockers]]
 id = "runtime_pnb_smatomat"
@@ -701,8 +701,8 @@ reason = "Vongole (clams) dishes like 'Vongole con pomodorini' are ready clam-an
 id = "runtime_pnb_paprikapulver"
 status = "active"
 keyword = "paprikapulver"
-blockers = ["lax", "laxfilé", "laxfilet", "fisk", "fiskfilé", "fiskfilet"]
-reason = "Smoked/flavored fish products (e.g. Lax Varmrökt Paprika) contain paprika as flavor descriptor — paprika in product name injects paprikapulver via INGREDIENT_PARENTS precompute but fish is never a paprika-powder substitute"
+blockers = ["lax", "laxfilé", "laxfilet", "fisk", "fiskfilé", "fiskfilet", "färskost"]
+reason = "Smoked/flavored fish products (e.g. Lax Varmrökt Paprika) contain paprika as flavor descriptor — paprika in product name injects paprikapulver via INGREDIENT_PARENTS precompute but fish is never a paprika-powder substitute; Smoked/flavored fish products (e.g. Lax Varmrökt Paprika) contain paprika as flavor descriptor — paprika in product name injects paprikapulver via INGREDIENT_PARENTS precompute but fish is never a paprika-powder substitute; Cream-cheese-filled peppers are a snack, not paprika powder."
 
 [[product_name_blockers]]
 id = "runtime_pnb_bacon"
@@ -722,8 +722,8 @@ reason = "Plural form of sillfilé — pre-pickled/marinated herring products (5
 id = "runtime_pnb_paprika"
 status = "active"
 keyword = "paprika"
-blockers = ["lax", "fisk"]
-reason = "Fish products seasoned with paprika (e.g. Lax Varmrökt Paprika & Peppar) leak the paprika flavor word and falsely match plain paprika/paprikapulver ingredients. Mirrors the existing paprikapulver-lax/fisk blocker; paprika is a secondary seasoning on the fish, not the actual vegetable or spice."
+blockers = ["lax", "fisk", "färskost"]
+reason = "Fish products seasoned with paprika (e.g. Lax Varmrökt Paprika & Peppar) leak the paprika flavor word and falsely match plain paprika/paprikapulver ingredients. Mirrors the existing paprikapulver-lax/fisk blocker; paprika is a secondary seasoning on the fish, not the actual vegetable or spice.; Fish products seasoned with paprika (e.g. Lax Varmrökt Paprika & Peppar) leak the paprika flavor word and falsely match plain paprika/paprikapulver ingredients. Mirrors the existing paprikapulver-lax/fisk blocker; paprika is a secondary seasoning on the fish, not the actual vegetable or spice.; Cream-cheese-filled peppers are a snack, not fresh bell pepper."
 
 [[product_name_blockers]]
 id = "runtime_pnb_salladslok"
@@ -764,8 +764,8 @@ reason = "Chipotle-flavored mayonnaise (e.g. Majonnäs Smoky Chipotle) must not 
 id = "runtime_pnb_kokoschips"
 status = "active"
 keyword = "kokoschips"
-blockers = ["aminos", "nick", "pineapple", "chokladbar", "skumtoppar"]
-reason = "kokoschips via offer_extra_keyword gets kokos→kokoschips mapping, inheriting non-chip coconut products. These blockers mirror the existing kokos PNB to prevent condiments/snack bars/candy from matching kokoschips ingredients."
+blockers = ["aminos", "nick", "pineapple", "chokladbar", "skumtoppar", "coconut lime", "ikaffe"]
+reason = "kokoschips via offer_extra_keyword gets kokos→kokoschips mapping, inheriting non-chip coconut products. These blockers mirror the existing kokos PNB to prevent condiments/snack bars/candy from matching kokoschips ingredients.; kokoschips via offer_extra_keyword gets kokos→kokoschips mapping, inheriting non-chip coconut products. These blockers mirror the existing kokos PNB to prevent condiments/snack bars/candy from matching kokoschips ingredients.; Coconut-flavored ready products and coffee drinks are not coconut chips."
 
 [[product_name_blockers]]
 id = "runtime_pnb_tortelloni"
@@ -813,8 +813,8 @@ reason = "pumpakärna (singular) mirrors pumpakärnor PNB — musli products sho
 id = "runtime_pnb_korv"
 status = "active"
 keyword = "korv"
-blockers = ["salami", "coppa", "fuet", "sudjuk", "sucuk", "lufttorkad", "lufttorkat", "lufttorkade", "salchichon", "salsichon"]
-reason = "Soft cooking korv (frukostkorv/falukorv/generisk korv) ska inte matcha lufttorkad/rökt charkuteri. Produkter märkta salami/coppa/fuet/sudjuk/lufttorkad är torkad chark, inte kokkorv. Färska kokkorvar (salsiccia/bratwurst/merguez) behåller korv-keyword."
+blockers = ["salami", "coppa", "fuet", "sudjuk", "sucuk", "lufttorkad", "lufttorkat", "lufttorkade", "salchichon", "salsichon", "queso"]
+reason = "Soft cooking korv (frukostkorv/falukorv/generisk korv) ska inte matcha lufttorkad/rökt charkuteri. Produkter märkta salami/coppa/fuet/sudjuk/lufttorkad är torkad chark, inte kokkorv. Färska kokkorvar (salsiccia/bratwurst/merguez) behåller korv-keyword.; Soft cooking korv (frukostkorv/falukorv/generisk korv) ska inte matcha lufttorkad/rökt charkuteri. Produkter märkta salami/coppa/fuet/sudjuk/lufttorkad är torkad chark, inte kokkorv. Färska kokkorvar (salsiccia/bratwurst/merguez) behåller korv-keyword.; Cheese-filled chorizo snacks are not plain sausage."
 
 [[product_name_blockers]]
 id = "runtime_pnb_korvar"
@@ -876,8 +876,8 @@ reason = "Fruit-flavored cider soft-drinks (Smultroncider, Halloncider) are not 
 id = "runtime_pnb_salami"
 status = "active"
 keyword = "salami"
-blockers = ["wudy"]
-reason = "Wudy Pop snack/cocktail sausages (Vienna-style mini sausages) are not sliced salami pålägg; block from salami recipes"
+blockers = ["wudy", "rollitos", "sticks"]
+reason = "Wudy Pop snack/cocktail sausages (Vienna-style mini sausages) are not sliced salami pålägg; block from salami recipes; Wudy Pop snack/cocktail sausages (Vienna-style mini sausages) are not sliced salami pålägg; block from salami recipes; Cheese rolls and snack sticks are not sliced salami."
 
 [[product_name_blockers]]
 id = "runtime_pnb_koreansk"
@@ -906,6 +906,132 @@ status = "active"
 keyword = "kycklingspett"
 blockers = ["teriyaki"]
 reason = "Teriyaki-marinated pre-seasoned chicken skewers are Japanese-style and should not match plain 'kycklingspett paprika & örter' recipes; cuisine-incompatible substitution"
+
+[[product_name_blockers]]
+id = "runtime_pnb_kakao"
+status = "active"
+keyword = "kakao"
+blockers = ["mörk choklad", "mörkchoklad", "ljus choklad", "mjölkchoklad", "chokladkaka"]
+reason = "Chocolate bars state their cocoa share but are not cocoa powder."
+
+[[product_name_blockers]]
+id = "runtime_pnb_chorizo"
+status = "active"
+keyword = "chorizo"
+blockers = ["queso"]
+reason = "Cheese-filled chorizo snacks are not plain cooking chorizo."
+
+[[product_name_blockers]]
+id = "runtime_pnb_serrano"
+status = "active"
+keyword = "serrano"
+blockers = ["mancheg", "rollitos"]
+reason = "Serrano and cheese rolls are a snack, not plain serrano ham."
+
+[[product_name_blockers]]
+id = "runtime_pnb_tryffel"
+status = "active"
+keyword = "tryffel"
+blockers = ["rollitos"]
+reason = "Truffle-flavored cheese rolls are not truffle."
+
+[[product_name_blockers]]
+id = "runtime_pnb_pepperoni"
+status = "active"
+keyword = "pepperoni"
+blockers = ["grandiosa", "stenugnsbakad"]
+reason = "Ready-made pepperoni pizza is not pepperoni sausage."
+
+[[product_name_blockers]]
+id = "runtime_pnb_lime"
+status = "active"
+keyword = "lime"
+blockers = ["coconut"]
+reason = "Coconut/lime flavored ready products are not fresh lime."
+
+[[product_name_blockers]]
+id = "runtime_pnb_kokos"
+status = "active"
+keyword = "kokos"
+blockers = ["coconut lime", "ikaffe"]
+reason = "Coconut-flavored ready products and coffee drinks are not grated coconut."
+
+[[product_name_blockers]]
+id = "runtime_pnb_chilisas"
+status = "active"
+keyword = "chilisås"
+blockers = ["tortilla"]
+reason = "Sweet-chili-flavored tortilla snacks are not chili sauce."
+
+[[product_name_blockers]]
+id = "runtime_pnb_sotpotatis"
+status = "active"
+keyword = "sötpotatis"
+blockers = ["nudlar"]
+reason = "Sweet potato noodles are not sweet potatoes."
+
+[[product_name_blockers]]
+id = "runtime_pnb_gochugaru"
+status = "active"
+keyword = "gochugaru"
+blockers = ["con carn", "vannamei", "korv"]
+reason = "Chili-flavored ready products are not chili flakes."
+
+[[product_name_blockers]]
+id = "runtime_pnb_basilikapesto"
+status = "active"
+keyword = "basilikapesto"
+blockers = ["tortelloni", "tortellini", "ravioli"]
+reason = "Filled pasta with basil is not basil pesto."
+
+[[product_name_blockers]]
+id = "runtime_pnb_taco"
+status = "active"
+keyword = "taco"
+blockers = ["dip"]
+reason = "Taco-brand dips are not taco products."
+
+[[product_name_blockers]]
+id = "runtime_pnb_fardigkyckling"
+status = "active"
+keyword = "färdigkyckling"
+blockers = ["deliskivor", "pålägg"]
+reason = "Sliced sandwich chicken is not a ready-grilled chicken."
+
+[[product_name_blockers]]
+id = "runtime_pnb_kex"
+status = "active"
+keyword = "kex"
+blockers = ["ranch", "gräslök", "sourcream"]
+reason = "Flavored crackers are not plain crackers."
+
+[[product_name_blockers]]
+id = "runtime_pnb_matkex"
+status = "active"
+keyword = "matkex"
+blockers = ["ranch", "gräslök", "sourcream"]
+reason = "Flavored crackers are not plain crackers."
+
+[[product_name_blockers]]
+id = "runtime_pnb_farsk_pasta"
+status = "active"
+keyword = "färsk pasta"
+blockers = ["lasagneplattor"]
+reason = "Lasagne sheets are a distinct pasta form, not generic fresh pasta."
+
+[[product_name_blockers]]
+id = "runtime_pnb_idealmakaroner"
+status = "active"
+keyword = "idealmakaroner"
+blockers = ["lasagneplattor"]
+reason = "Lasagne sheets are a distinct pasta form, not macaroni."
+
+[[product_name_blockers]]
+id = "runtime_pnb_tortillachips"
+status = "active"
+keyword = "tortillachips"
+blockers = ["sourcream", "sour cream", "bbq", "cheese", "chili", "jalapeno", "habanero"]
+reason = "Flavored tortilla chips are not plain tortilla chips."
 
 [[false_positive_blockers]]
 id = "runtime_fpb_ingefara"
@@ -1312,6 +1438,13 @@ status = "active"
 keyword = "parmigiano"
 blockers = ["krutonger"]
 reason = "Ingredient phrase 'smak av parmesan' in crouton context (krutonger) should not match parmesan/Grana Padano cheese products — 'smak av parmesan' describes flavor profile of bread product, not the cheese itself"
+
+[[false_positive_blockers]]
+id = "runtime_fpb_kata"
+status = "active"
+keyword = "kata"
+blockers = ["kataif"]
+reason = "Kata is a cheese brand and must not match kataifi pastry."
 
 [[keyword_suppressed_by_context]]
 id = "runtime_ksbc_ingefara"
@@ -1823,6 +1956,13 @@ source = "glass noodles"
 target = "glasnudlar"
 reason = "English product name 'Glass Noodles' should normalize to glasnudlar compound before ice cream guard fires"
 
+[[space_normalizations]]
+id = "runtime_space_normalization_oliver_farskost_oliver_farskostfyllda"
+status = "active"
+source = "oliver färskost"
+target = "oliver färskostfyllda"
+reason = "Olives named with cream cheese are cream-cheese-filled olives, so the existing filled-olive rule applies."
+
 [[keyword_set_updates]]
 id = "runtime_important_short_keyword_add_hirs"
 status = "active"
@@ -2175,6 +2315,14 @@ action = "add"
 terms = ["nötmix"]
 reason = "Nötmix (mixed nuts) is 6 characters, below the strict length minimum; force-keep so it is extracted and can match nötmix products"
 
+[[carrier_set_updates]]
+id = "runtime_carrier_product_add_creme_bonjour"
+status = "active"
+surface = "carrier_products"
+action = "add"
+terms = ["creme bonjour"]
+reason = "Creme Bonjour is a cream cheese brand; garlic, chives and horseradish are flavors, not the ingredient itself."
+
 [[context_word_keyword_exemptions]]
 id = "runtime_context_word_exemption_chevre"
 status = "active"
@@ -2363,6 +2511,22 @@ keyword = "salami"
 qualifiers = ["tryffel"]
 bidirectional = true
 reason = "Truffle salami is a flavored specialty; plain salami recipes should not match it and truffle-salami recipes need the truffle product, same flavor-isolation principle as chocolate/mayo"
+
+[[specialty_qualifiers]]
+id = "runtime_specialty_qualifier_fraiche_bearnaise_karljohan"
+status = "active"
+keyword = "fraiche"
+qualifiers = ["bearnaise", "karljohan", "kantarell", "pepparrot", "gräslök", "curry", "bbq", "tryffel", "ranch"]
+bidirectional = true
+reason = "Flavored creme fraiche is a ready sauce, not plain creme fraiche. Plain products remain valid for flavored recipes."
+
+[[specialty_qualifiers]]
+id = "runtime_specialty_qualifier_majonnas_ranch_truffle"
+status = "active"
+keyword = "majonnäs"
+qualifiers = ["ranch", "truffle", "bbq", "bearnaise"]
+bidirectional = true
+reason = "Flavored mayo is a distinct flavor-defined sauce, not interchangeable with plain mayonnaise in either direction."
 
 [[qualifier_equivalents]]
 id = "runtime_qualifier_equivalent_datterini_burk_konserverad"

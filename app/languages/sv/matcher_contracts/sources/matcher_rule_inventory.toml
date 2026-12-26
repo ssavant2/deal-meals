@@ -278,9 +278,9 @@ status = "wrapped_adapter"
 
 [[inventory.line_refs]]
 anchor = "not pressed_ginger_juice_allowed"
-end = 1967
+end = 1965
 path = "app/languages/sv/recipe_matcher_backend.py"
-start = 1967
+start = 1965
 
 [[inventory]]
 adapter_ref = "no_match_policies:policy_black_pepper_staple"
@@ -365,9 +365,9 @@ start = 485
 
 [[inventory.line_refs]]
 anchor = "if not _explicit_vegan_context_allows_product(product_lower, full_recipe_text, ing_norm, matched_keyword):"
-end = 2094
+end = 2092
 path = "app/languages/sv/recipe_matcher_backend.py"
-start = 2094
+start = 2092
 
 [[inventory]]
 adapter_ref = "match_bridges:bridge_crispy_chili_oil"
@@ -1059,9 +1059,9 @@ start = 578
 
 [[inventory.line_refs]]
 anchor = "detail='sashimi_salmon',"
-end = 2122
+end = 2120
 path = "app/languages/sv/recipe_matcher_backend.py"
-start = 2122
+start = 2120
 
 [[inventory]]
 adapter_ref = "match_bridges:bridge_tzaybitar_vegobitar"
