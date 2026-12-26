@@ -17,7 +17,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine, URL, make_url
 from sqlalchemy.exc import SQLAlchemyError
 
-from config import settings
+from config import settings, with_psycopg2_driver
 from database import engine as app_engine
 
 
@@ -349,7 +349,7 @@ def _version_can_run_startup_migrations(release_version: str) -> bool:
 def _build_admin_engine_from_env() -> Optional[Engine]:
     explicit_url = os.environ.get("DATABASE_MIGRATION_URL", "").strip()
     if explicit_url:
-        return create_engine(explicit_url, pool_pre_ping=True)
+        return create_engine(with_psycopg2_driver(explicit_url), pool_pre_ping=True)
 
     db_user = os.environ.get("DB_USER", "").strip()
     db_password = os.environ.get("DB_PASSWORD", "")
@@ -357,7 +357,7 @@ def _build_admin_engine_from_env() -> Optional[Engine]:
     if not db_user or not db_password:
         return None
 
-    app_url = make_url(str(settings.database_url))
+    app_url = make_url(with_psycopg2_driver(str(settings.database_url)))
     admin_url = URL.create(
         drivername=app_url.drivername,
         username=db_user,

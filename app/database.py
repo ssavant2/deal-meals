@@ -14,7 +14,7 @@ from sqlalchemy.pool import QueuePool
 from contextlib import contextmanager
 from loguru import logger
 
-from config import settings
+from config import settings, with_psycopg2_driver
 from models import Base  # Import from models.py to ensure single source of truth
 
 
@@ -25,7 +25,7 @@ SESSION_TEMP_BUFFERS = "128MB"
 # Engine = connection to the database
 # Think of it like SqlConnection that you reuse
 engine = create_engine(
-    str(settings.database_url),
+    with_psycopg2_driver(str(settings.database_url)),
 
     # Connection pooling (keeps connections open for reuse)
     poolclass=QueuePool,

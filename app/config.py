@@ -8,6 +8,20 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import Field, PostgresDsn
 
 
+def with_psycopg2_driver(url: str) -> str:
+    """Make a plain PostgreSQL URL explicitly use the installed psycopg2 driver.
+
+    SQLAlchemy 2.1 changed the default driver for "postgresql://" from psycopg2
+    to psycopg 3, which this app does not install. Existing compose files use
+    the plain form, so the driver is added here instead of in every .env file.
+    URLs that already name a driver (postgresql+xyz://) are left untouched.
+    """
+    scheme, separator, rest = url.partition("://")
+    if separator and scheme in ("postgresql", "postgres"):
+        return f"postgresql+psycopg2://{rest}"
+    return url
+
+
 class Settings(BaseSettings):
     """Application settings."""
 

@@ -1,42 +1,42 @@
 # Databas
 psycopg2-binary==2.9.13
-SQLAlchemy==2.0.54
+SQLAlchemy==2.1.10
 
 # HTTP och API
-httpx==0.28.1
+httpx==0.29.0
 # NOTE: Use httpx (async) instead of requests. See docs/ASYNC_HTTP.md
 
 # Web scraping
-playwright==1.63.0
+playwright==1.66.1
 
 # Image processing
-Pillow==12.3.0
+Pillow==13.0.0
 
 # Utility
-python-dotenv==1.2.4
-pydantic==2.13.5
-pydantic-settings==2.15.0
-zstandard==0.25.0
-PyYAML==6.0.3
-unittest-parallel==1.8.6
+python-dotenv==1.2.5
+pydantic==2.14.4
+pydantic-settings==2.16.4
+zstandard==0.26.0
+PyYAML==6.0.5
+unittest-parallel==1.9.0
 
 # CLI och logging
 rich==15.0.0
-loguru==0.7.3
-typer==0.27.2
+loguru==0.8.0
+typer==0.29.5
 
 # Web Framework
-fastapi==0.142.2
-starlette==1.7.0  # minimum: GHSA-86qp-5c8j-p5mr fix; requires new TemplateResponse signature
-uvicorn[standard]==0.54.0
+fastapi==0.168.5
+starlette==1.11.2  # minimum: GHSA-86qp-5c8j-p5mr fix; requires new TemplateResponse signature
+uvicorn[standard]==0.58.0
 jinja2==3.1.6  # minimum: CVE-2025-27516 fix
-python-multipart==0.0.32
+python-multipart==0.0.37
 
 # Security & Encryption
-cryptography==50.0.2  # minimum: CVE-2026-26007 fix
+cryptography==51.0.1  # minimum: CVE-2026-26007 fix
 
 # Rate Limiting
 slowapi==0.1.10
 
 # Scheduling
-APScheduler==3.11.3
+APScheduler==3.11.4

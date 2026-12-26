@@ -1,4 +1,4 @@
-FROM python:3.14.8-slim-trixie
+FROM python:3.14.11-slim-trixie
 
 ARG RELEASE_VERSION=""
 ARG INSTALL_DEV_TOOLS="false"
@@ -31,7 +31,7 @@ RUN if [ "$INSTALL_DEV_TOOLS" = "true" ]; then git config --system --add safe.di
 WORKDIR /app
 
 # Install uv (fast Python package manager, written in Rust)
-COPY --from=ghcr.io/astral-sh/uv:0.12.22 /uv /usr/local/bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /usr/local/bin/uv
 
 # Install Python dependencies
 COPY app/requirements.txt app/requirements.lock ./
@@ -65,17 +65,17 @@ RUN mkdir -p /app/data /app/logs /app/static/recipe_images /app/static/vendor &&
 # To upgrade (prod): 1) change version below  2) docker compose up -d --build web
 # To upgrade (dev):  1) change version below  2) docker compose restart web
 RUN mkdir -p /tmp/vendor /vendor-assets/bootstrap-icons /vendor-assets/flag-icons && \
-    wget -qO- https://registry.npmjs.org/bootstrap/-/bootstrap-5.3.8.tgz | \
+    wget -qO- https://registry.npmjs.org/bootstrap/-/bootstrap-5.3.9.tgz | \
       tar -xz -C /tmp/vendor && \
     cp /tmp/vendor/package/dist/css/bootstrap.min.css /vendor-assets/ && \
     cp /tmp/vendor/package/dist/js/bootstrap.bundle.min.js /vendor-assets/ && \
     rm -rf /tmp/vendor && \
-    wget -qO- https://registry.npmjs.org/bootstrap-icons/-/bootstrap-icons-1.13.1.tgz | \
+    wget -qO- https://registry.npmjs.org/bootstrap-icons/-/bootstrap-icons-1.13.2.tgz | \
       tar -xz -C /vendor-assets/bootstrap-icons --strip-components=1 && \
-    wget -qO- https://registry.npmjs.org/flag-icons/-/flag-icons-7.5.0.tgz | \
+    wget -qO- https://registry.npmjs.org/flag-icons/-/flag-icons-7.10.0.tgz | \
       tar -xz -C /vendor-assets/flag-icons --strip-components=1 && \
     wget -qO /vendor-assets/sweetalert2.all.min.js \
-      "https://cdn.jsdelivr.net/npm/sweetalert2@11.26.25/dist/sweetalert2.all.min.js"
+      "https://cdn.jsdelivr.net/npm/sweetalert2@11.26.33/dist/sweetalert2.all.min.js"
 
 # Pre-populate vendor assets in the image for production. Dev bind mounts still
 # rely on entrypoint.sh to sync the same staged assets back into /app/static/vendor.
