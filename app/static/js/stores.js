@@ -1517,12 +1517,12 @@ async function loadAllStoreSchedules() {
                     : i18n.never;
 
             html += `
-                <tr style="cursor: pointer;" data-action="selectStoreSchedule" data-arg="${schedule.store_id}">
-                    <td><strong>${storeName}</strong></td>
-                    <td>${description}</td>
+                <tr style="cursor: pointer;" data-action="selectStoreSchedule" data-arg="${escapeAttr(schedule.store_id)}">
+                    <td><strong>${escapeHtml(storeName)}</strong></td>
+                    <td>${escapeHtml(description)}</td>
                     <td><small>${nextRun}</small></td>
                     <td><small class="text-muted">${lastRun}</small></td>
-                    <td><button class="btn btn-sm btn-outline-danger border-0" data-action="deleteStoreScheduleById" data-arg="${schedule.store_id}" data-stop-prop="true" title="${i18n.remove_schedule}"><i class="bi bi-x-lg"></i></button></td>
+                    <td><button class="btn btn-sm btn-outline-danger border-0" data-action="deleteStoreScheduleById" data-arg="${escapeAttr(schedule.store_id)}" data-stop-prop="true" title="${i18n.remove_schedule}"><i class="bi bi-x-lg"></i></button></td>
                 </tr>
             `;
         }

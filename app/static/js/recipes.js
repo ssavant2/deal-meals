@@ -2069,13 +2069,13 @@ function renderScheduleTable() {
         const lastRecipes = schedule.last_run_recipes || 0;
 
         html += `
-            <tr style="cursor: pointer;" data-action="selectScheduleScraper" data-arg="${schedule.scraper_id}">
-                <td><strong>${scraperName}</strong></td>
-                <td>${description}</td>
+            <tr style="cursor: pointer;" data-action="selectScheduleScraper" data-arg="${escapeAttr(schedule.scraper_id)}">
+                <td><strong>${escapeHtml(scraperName)}</strong></td>
+                <td>${escapeHtml(description)}</td>
                 <td><small>${nextRun}</small></td>
                 <td><small class="text-muted">${lastRun}</small></td>
                 <td><small>${lastRecipes.toLocaleString(RECIPE_LOCALE)}</small></td>
-                <td><button class="btn btn-sm btn-outline-danger border-0" data-action="deleteScheduleById" data-arg="${schedule.scraper_id}" data-stop-prop="true" title="${i18n.remove_schedule}"><i class="bi bi-x-lg"></i></button></td>
+                <td><button class="btn btn-sm btn-outline-danger border-0" data-action="deleteScheduleById" data-arg="${escapeAttr(schedule.scraper_id)}" data-stop-prop="true" title="${i18n.remove_schedule}"><i class="bi bi-x-lg"></i></button></td>
             </tr>
         `;
     }

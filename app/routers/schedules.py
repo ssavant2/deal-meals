@@ -18,10 +18,23 @@ from utils.store_scrape_config import build_store_scrape_config_context
 
 # Import scheduler (optional component)
 try:
-    from scheduler import scraper_scheduler
+    from scheduler import ALL_ACTIVE_RECIPE_SCRAPERS_ID, scraper_scheduler
     SCHEDULER_AVAILABLE = True
 except ImportError:
     SCHEDULER_AVAILABLE = False
+
+# Import recipe scrapers (optional component)
+try:
+    from recipe_scraper_manager import scraper_manager
+except ImportError:
+    scraper_manager = None
+
+
+def _is_known_recipe_scraper(scraper_id: str) -> bool:
+    """Return True for an installed recipe source or the "all active sources" choice."""
+    if scraper_id == ALL_ACTIVE_RECIPE_SCRAPERS_ID:
+        return True
+    return scraper_manager is not None and scraper_manager.get_scraper(scraper_id) is not None
 
 
 router = APIRouter(prefix="/api", tags=["schedules"])
@@ -152,6 +165,11 @@ async def set_schedule(scraper_id: str, request: Request):
     """Create or update a schedule for a scraper."""
     if not SCHEDULER_AVAILABLE:
         return JSONResponse({"success": False, "message_key": "scheduler.not_available"}, status_code=500)
+
+    # Only save schedules for sources that exist. Deleting is still allowed for any
+    # ID, so a schedule for a source that was removed later can be cleaned up.
+    if not _is_known_recipe_scraper(scraper_id):
+        return JSONResponse({"success": False, "message_key": "recipes.scraper_not_found"}, status_code=404)
 
     try:
         body = await request.json()

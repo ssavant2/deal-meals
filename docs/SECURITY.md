@@ -21,7 +21,12 @@ Within that model, the app still has several hardening measures in place.
 - **Safer URL rendering.** UI helpers escape text/attributes, sanitize external
   URLs and add `rel="noopener noreferrer"` for new-tab links.
 - **SSL certificate validation.** Uploaded certificates and private keys are
-  checked for PEM format and key/certificate match before being saved.
+  checked for PEM format and key/certificate match, and test-loaded the same way
+  as the web server does, before they replace the current files. If the saved
+  certificate still cannot be used at startup, the app logs an error and starts
+  with HTTP so that it can be replaced.
+- **Schedule validation.** Recipe schedules can only be created for installed
+  recipe sources.
 - **SSL upload size guard.** Certificate upload requests that declare a payload
   over 100 KB are rejected.
 
@@ -57,6 +62,9 @@ The standalone production compose file uses:
 - an explicit backend Docker network
 - no published database port
 
+The app and access logs each keep at most 10 rotated files of 10 MB and nothing
+older than 7 days, checked at each rotation.
+
 The database image also runs with dropped capabilities and an unpublished
 PostgreSQL port.
 
@@ -83,6 +91,10 @@ PostgreSQL port.
 
 ## Known Accepted Tradeoffs
 
+- The app does not check the `Host` header, so a DNS rebinding attack could in
+  theory let a malicious website read data from the app through a visitor's
+  browser. This is unlikely for a home network app, HTTPS normally prevents it,
+  and the origin validation still blocks changes.
 - The SSRF protection is appropriate for the app's current threat model, but it
   does not pin the final TCP connection to a previously resolved IP.
 - The Playwright fallback for "My Recipes" is treated as an accepted residual

@@ -14,6 +14,8 @@ Usage:
 
 import os
 import json
+import ssl
+import tempfile
 from pathlib import Path
 from datetime import datetime, timezone
 from typing import Optional, Dict, Tuple
@@ -28,6 +30,9 @@ try:
 except ImportError:
     CRYPTO_AVAILABLE = False
     logger.warning("cryptography not installed - cert validation limited")
+
+# OpenSSL error codes for certificates with outdated, too weak encryption
+WEAK_CERT_REASONS = {"EE_KEY_TOO_SMALL", "CA_KEY_TOO_SMALL", "CA_MD_TOO_WEAK"}
 
 
 class SSLConfigManager:
@@ -47,7 +52,8 @@ class SSLConfigManager:
         """Create certs directory if it doesn't exist."""
         try:
             self.certs_dir.mkdir(parents=True, exist_ok=True)
-        except PermissionError:
+        except OSError:
+            # No permission, or a read-only file system without a /certs mount
             logger.warning(f"Cannot create {self.certs_dir} - running without SSL support")
 
     @property
@@ -93,8 +99,8 @@ class SSLConfigManager:
         return self.cert_path.exists() and self.key_path.exists()
 
     def is_ssl_ready(self) -> bool:
-        """Check if SSL is enabled AND certificates are present."""
-        return self.is_ssl_enabled() and self.has_certificates()
+        """Check if SSL is enabled AND the web server can use the certificates."""
+        return self.is_ssl_enabled() and self.check_saved_certificates()[0]
 
     def get_uvicorn_ssl_args(self) -> Dict:
         """Get SSL arguments for uvicorn.run() if SSL is ready."""
@@ -121,39 +127,96 @@ class SSLConfigManager:
                 return False, "ssl.cert_invalid_format"
             if "-----BEGIN" not in key_str or "PRIVATE KEY" not in key_str:
                 return False, "ssl.key_invalid_format"
+            if "ENCRYPTED" in key_str:
+                return False, "ssl.key_password_protected"
 
             return True, "ssl.cert_key_ok"
 
+        # Parse certificate
         try:
-            # Parse certificate
             cert = x509.load_pem_x509_certificate(cert_data, default_backend())
+        except Exception as e:
+            logger.warning(f"Could not read SSL certificate: {e}")
+            return False, "ssl.cert_invalid_format"
 
-            # Parse private key
+        # Parse private key
+        try:
             private_key = serialization.load_pem_private_key(
                 key_data, password=None, backend=default_backend()
             )
-
-            # Get public keys from both
-            cert_public_key = cert.public_key()
-            key_public_key = private_key.public_key()
-
-            # Compare public key bytes
-            cert_pub_bytes = cert_public_key.public_bytes(
-                encoding=serialization.Encoding.PEM,
-                format=serialization.PublicFormat.SubjectPublicKeyInfo
-            )
-            key_pub_bytes = key_public_key.public_bytes(
-                encoding=serialization.Encoding.PEM,
-                format=serialization.PublicFormat.SubjectPublicKeyInfo
-            )
-
-            if cert_pub_bytes != key_pub_bytes:
-                return False, "ssl.cert_key_mismatch"
-
-            return True, "ssl.cert_key_valid"
-
+        except TypeError:
+            # Raised when the key is encrypted and no password is given
+            return False, "ssl.key_password_protected"
         except Exception as e:
-            return False, f"Validation error: {str(e)}"
+            logger.warning(f"Could not read SSL private key: {e}")
+            return False, "ssl.key_invalid_format"
+
+        try:
+            # Compare the public key in the certificate with the private key's
+            cert_pub_bytes = cert.public_key().public_bytes(
+                encoding=serialization.Encoding.PEM,
+                format=serialization.PublicFormat.SubjectPublicKeyInfo
+            )
+            key_pub_bytes = private_key.public_key().public_bytes(
+                encoding=serialization.Encoding.PEM,
+                format=serialization.PublicFormat.SubjectPublicKeyInfo
+            )
+        except Exception as e:
+            logger.warning(f"Could not compare SSL certificate and key: {e}")
+            return False, "ssl.cert_unusable"
+
+        if cert_pub_bytes != key_pub_bytes:
+            return False, "ssl.cert_key_mismatch"
+
+        return True, "ssl.cert_key_valid"
+
+    def _check_tls_load(self, cert_path: Path, key_path: Path) -> Tuple[bool, str]:
+        """
+        Load the files the same way as the web server does at startup.
+
+        A certificate can be valid and match its key but still be refused by the
+        web server, for example because the key is too short.
+
+        Returns:
+            (success, message) tuple
+        """
+        try:
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            # The empty password makes an encrypted key fail directly. Without it,
+            # OpenSSL would stop and ask for a password in the terminal.
+            context.load_cert_chain(cert_path, key_path, password=lambda: "")
+            return True, "ssl.cert_key_valid"
+        except ssl.SSLError as e:
+            logger.warning(f"The web server cannot use the SSL certificate: {e}")
+            if e.reason in WEAK_CERT_REASONS:
+                return False, "ssl.cert_too_weak"
+            return False, "ssl.cert_unusable"
+        except Exception as e:
+            logger.warning(f"Could not read the SSL certificate files: {e}")
+            return False, "ssl.cert_unreadable"
+
+    def check_saved_certificates(self) -> Tuple[bool, str]:
+        """
+        Check that the web server can use the saved certificate and key.
+
+        Returns:
+            (success, message) tuple
+        """
+        if not self.has_certificates():
+            return False, "ssl.no_cert"
+
+        usable, message = self._check_tls_load(self.cert_path, self.key_path)
+        if message == "ssl.cert_unusable":
+            # Look for a more specific reason, e.g. a password-protected key
+            try:
+                valid, reason = self.validate_cert_key_pair(
+                    self.cert_path.read_bytes(), self.key_path.read_bytes()
+                )
+                if not valid:
+                    message = reason
+            except OSError:
+                pass
+        return usable, message
 
     def get_cert_info(self) -> Optional[Dict]:
         """
@@ -217,9 +280,19 @@ class SSLConfigManager:
                 "error": str(e)
             }
 
+    def _write_temp_file(self, data: bytes) -> Path:
+        """Write data to a new file in the certs directory, readable only by the app."""
+        fd, name = tempfile.mkstemp(prefix=".upload-", suffix=".pem", dir=self.certs_dir)
+        with os.fdopen(fd, 'wb') as f:
+            f.write(data)
+        return Path(name)
+
     def save_certificates(self, cert_data: bytes, key_data: bytes) -> Tuple[bool, str]:
         """
         Save certificate and key after validation.
+
+        The current files are only replaced once the new pair is known to work,
+        so a failed upload never breaks a working HTTPS setup.
 
         Returns:
             (success, message) tuple
@@ -229,24 +302,54 @@ class SSLConfigManager:
         if not valid:
             return False, message
 
+        temp_files = []
         try:
-            # Write certificate
-            with open(self.cert_path, 'wb') as f:
-                f.write(cert_data)
+            # Write the new pair next to the current one and test it
+            new_cert = self._write_temp_file(cert_data)
+            temp_files.append(new_cert)
+            new_key = self._write_temp_file(key_data)
+            temp_files.append(new_key)
 
-            # Write key with restricted permissions
-            with open(self.key_path, 'wb') as f:
-                f.write(key_data)
+            usable, message = self._check_tls_load(new_cert, new_key)
+            if not usable:
+                return False, message
 
-            # Set restrictive permissions on key file
-            os.chmod(self.key_path, 0o600)
+            # Keep a copy of the current certificate in case the second step fails
+            old_cert = None
+            if self.cert_path.exists():
+                old_cert = self._write_temp_file(self.cert_path.read_bytes())
+                temp_files.append(old_cert)
+                os.chmod(old_cert, 0o644)
+
+            # The certificate is public, the key is only readable by the app
+            os.chmod(new_cert, 0o644)
+            os.chmod(new_key, 0o600)
+
+            os.replace(new_cert, self.cert_path)
+            try:
+                os.replace(new_key, self.key_path)
+            except OSError:
+                # Put the old certificate back so it still matches the old key
+                if old_cert:
+                    os.replace(old_cert, self.cert_path)
+                else:
+                    self.cert_path.unlink()
+                raise
 
             logger.info("SSL certificates saved successfully")
             return True, "ssl.cert_saved"
 
         except Exception as e:
             logger.error(f"Failed to save certificates: {e}")
-            return False, f"Failed to save certificates: {str(e)}"
+            return False, "ssl.save_failed"
+
+        finally:
+            # Files that were moved into place no longer exist under these names
+            for path in temp_files:
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError as e:
+                    logger.warning(f"Could not remove temporary file {path}: {e}")
 
     def delete_certificates(self) -> Tuple[bool, str]:
         """
@@ -271,7 +374,7 @@ class SSLConfigManager:
 
         except Exception as e:
             logger.error(f"Failed to delete certificates: {e}")
-            return False, f"Failed to delete certificates: {str(e)}"
+            return False, "ssl.delete_failed"
 
     def set_ssl_enabled(self, enabled: bool) -> Tuple[bool, str]:
         """
@@ -280,8 +383,11 @@ class SSLConfigManager:
         Returns:
             (success, message) tuple
         """
-        if enabled and not self.has_certificates():
-            return False, "ssl.no_cert"
+        if enabled:
+            # Refuse a certificate that the web server cannot use after a restart
+            usable, message = self.check_saved_certificates()
+            if not usable:
+                return False, message
 
         try:
             config = self._load_config()
@@ -293,7 +399,8 @@ class SSLConfigManager:
             return True, "ssl.enabled" if enabled else "ssl.disabled"
 
         except Exception as e:
-            return False, f"Failed to update SSL config: {str(e)}"
+            logger.error(f"Failed to update SSL config: {e}")
+            return False, "ssl.save_failed"
 
     def get_status(self) -> Dict:
         """
@@ -304,6 +411,7 @@ class SSLConfigManager:
         """
         config = self._load_config()
         cert_info = self.get_cert_info()
+        usable, usable_message = self.check_saved_certificates()
         force_http = os.environ.get("FORCE_HTTP", "").lower() in ("true", "1", "yes")
 
         return {
@@ -311,6 +419,8 @@ class SSLConfigManager:
             "force_http_override": force_http,
             "effective_ssl": self.is_ssl_ready() and not force_http,
             "has_certificates": self.has_certificates(),
+            "certificate_usable": usable,
+            "certificate_message_key": None if usable else usable_message,
             "certificate": cert_info,
             "certs_dir": str(self.certs_dir),
             "crypto_available": CRYPTO_AVAILABLE

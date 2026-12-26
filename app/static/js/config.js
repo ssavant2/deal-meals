@@ -1238,6 +1238,12 @@ async function loadSSLStatus() {
             statusIcon.className = 'badge bg-secondary';
             statusIcon.innerHTML = '<i class="bi bi-shield-x"></i>';
             statusText.textContent = i18n.ssl_status_disabled;
+        } else if (status.has_certificates && !status.certificate_usable) {
+            // HTTPS is switched on, but the web server cannot use the certificate
+            const reason = resolveMsg({ message_key: status.certificate_message_key });
+            statusIcon.className = 'badge bg-danger';
+            statusIcon.innerHTML = '<i class="bi bi-shield-exclamation"></i>';
+            statusText.textContent = i18n.ssl_status_unusable + (reason ? ` (${reason})` : '');
         } else {
             statusIcon.className = 'badge bg-secondary';
             statusIcon.innerHTML = '<i class="bi bi-shield-x"></i>';
@@ -1281,23 +1287,17 @@ async function toggleSSL() {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ enabled: enabled })
         });
-        if (!response.ok) {
-            messageDiv.className = 'alert alert-danger py-2 small';
-            messageDiv.innerHTML = i18n.error;
-            messageDiv.style.display = 'block';
-            return;
-        }
+        // A failed request also carries a message that explains the reason
+        const data = await response.json().catch(() => ({}));
 
-        const data = await response.json();
-
-        if (data.success) {
+        if (response.ok && data.success) {
             messageDiv.className = 'alert alert-success py-2 small';
             messageDiv.innerHTML = enabled ? i18n.ssl_enabled_msg : i18n.ssl_disabled_msg;
             messageDiv.style.display = 'block';
             setTimeout(() => { messageDiv.style.display = 'none'; }, 5000);
             loadSSLStatus();
         } else {
-            throw new Error(resolveMsg(data));
+            throw new Error(resolveMsg(data) || i18n.error);
         }
     } catch (error) {
         // Revert switch on error
@@ -1350,25 +1350,25 @@ async function uploadSSLCertificates() {
                 key: keyData
             })
         });
-        if (!response.ok) {
-            messageDiv.className = 'alert alert-danger py-2 small';
-            messageDiv.innerHTML = i18n.error;
-            messageDiv.style.display = 'block';
-            return;
-        }
+        // A failed request also carries a message that explains the reason
+        const data = await response.json().catch(() => ({}));
 
-        const data = await response.json();
-
-        if (data.success) {
-            // Clear file inputs
+        if (response.ok && data.success) {
+            // Clear file inputs and any earlier error message
             resetSSLFilePickers();
+            messageDiv.style.display = 'none';
 
             // Auto-enable HTTPS now that we have certificates
-            await fetch('/api/ssl/enable', {
+            const enableResponse = await fetch('/api/ssl/enable', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ enabled: true })
             });
+            if (!enableResponse.ok) {
+                loadSSLStatus();
+                const enableData = await enableResponse.json().catch(() => ({}));
+                throw new Error(resolveMsg(enableData) || i18n.error);
+            }
 
             Swal.fire({
                 title: '✅',
@@ -1382,7 +1382,7 @@ async function uploadSSLCertificates() {
             // Reload status
             loadSSLStatus();
         } else {
-            throw new Error(resolveMsg(data));
+            throw new Error(resolveMsg(data) || i18n.error);
         }
     } catch (error) {
         messageDiv.className = 'alert alert-danger py-2 small';
@@ -1407,13 +1407,9 @@ async function deleteSSLCertificates() {
 
             try {
                 const response = await fetch('/api/ssl/certificates', { method: 'DELETE' });
-                if (!response.ok) {
-                    Swal.fire({ icon: 'error', title: i18n.error });
-                    return;
-                }
-                const data = await response.json();
+                const data = await response.json().catch(() => ({}));
 
-                if (data.success) {
+                if (response.ok && data.success) {
                     Swal.fire({
                         title: '✅',
                         text: i18n.ssl_deleted,
@@ -1423,7 +1419,7 @@ async function deleteSSLCertificates() {
                     });
                     loadSSLStatus();
                 } else {
-                    throw new Error(resolveMsg(data));
+                    throw new Error(resolveMsg(data) || i18n.error);
                 }
             } catch (error) {
                 Swal.fire({

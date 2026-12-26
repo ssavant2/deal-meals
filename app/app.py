@@ -24,6 +24,15 @@ try:
 except ModuleNotFoundError:
     from app.config import settings as app_settings
 
+try:
+    from utils.log_retention import limit_log_files
+except ModuleNotFoundError:
+    from app.utils.log_retention import limit_log_files
+
+# Each log keeps at most 10 rotated files of 10 MB and nothing older than 7 days,
+# so heavy traffic cannot fill the disk.
+_log_retention = limit_log_files(max_age_days=7, max_files=10)
+
 # Keep the primary Docker log focused on app events. HTTP access lines are
 # persisted separately below and are intentionally hidden from stdout/stderr.
 logger.remove()
@@ -39,7 +48,7 @@ try:
     logger.add(
         "/app/logs/app.log",
         rotation="10 MB",
-        retention="7 days",
+        retention=_log_retention,
         level="INFO",
         format="{time:YYYY-MM-DD HH:mm:ss} | {level:<8} | {name}:{function}:{line} | {message}",
         filter=lambda record: record["extra"].get("name") != "access",
@@ -53,7 +62,7 @@ try:
     logger.add(
         "/app/logs/access.log",
         rotation="10 MB",
-        retention="7 days",
+        retention=_log_retention,
         level="INFO",
         format="{time:YYYY-MM-DD HH:mm:ss} | {message}",
         filter=lambda record: record["extra"].get("name") == "access",
@@ -912,6 +921,14 @@ if __name__ == "__main__":
         uvicorn_config.update(ssl_args)
         logger.info(f"SSL enabled on port {port} - using certificates from {ssl_manager.certs_dir}")
     else:
+        if SSL_AVAILABLE and ssl_manager.is_ssl_enabled():
+            # Start with HTTP instead of not at all, so the certificate can be
+            # replaced on the settings page.
+            logger.error(
+                f"HTTPS is enabled but the certificate in {ssl_manager.certs_dir} is missing "
+                f"or cannot be used ({ssl_manager.check_saved_certificates()[1]}). "
+                "Starting with HTTP instead; upload a new certificate and restart."
+            )
         logger.info(f"Running without SSL on port {port} (HTTP only)")
 
     uvicorn.run(**uvicorn_config)
