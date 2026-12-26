@@ -46,6 +46,15 @@ class Settings(BaseSettings):
     rate_limit_search: str = Field(default="30/minute", description="Search endpoints")
     rate_limit_pantry: str = Field(default="10/minute", description="Pantry match endpoint")
 
+    # Recipe images
+    recipe_image_storage_max_mb: int = Field(
+        default=2048,
+        description=(
+            "Maximum total disk space in MB for downloaded recipe images; "
+            "0 disables the limit. 15,000 recipes normally use about 450 MB."
+        ),
+    )
+
     # Web Server
     debug: bool = Field(default=False, description="Debug mode")
     app_port: int = Field(default=20080, description="HTTP/HTTPS port exposed by the app")

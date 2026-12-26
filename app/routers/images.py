@@ -13,7 +13,6 @@ import os
 import asyncio
 import hashlib
 import html
-from io import BytesIO
 from collections import defaultdict
 from urllib.parse import urlparse
 from fastapi import APIRouter, Request
@@ -26,6 +25,12 @@ import httpx
 
 from database import get_db_session
 from utils.errors import friendly_error, is_valid_uuid
+from utils.recipe_image_processing import (
+    RecipeImageError,
+    convert_recipe_image,
+    recipe_image_storage_bytes,
+    save_recipe_image,
+)
 from utils.recipe_image_cleanup import (
     delete_unreferenced_recipe_image_file,
     delete_unreferenced_recipe_image_files,
@@ -262,68 +267,7 @@ async def _download_images_task(
         recipe_ids: Optional explicit recipe ids to include.
         source_names: Optional recipe sources whose missing-image backlog to include.
     """
-    try:
-        from PIL import Image
-        PILLOW_AVAILABLE = True
-    except ImportError:
-        PILLOW_AVAILABLE = False
-        logger.warning("Pillow not installed - images will not be compressed")
-
     global image_download_state
-
-    # Image compression settings
-    # Display sizes: cards show images at max ~400x120px (800x240 for retina)
-    MAX_IMAGE_WIDTH = 800   # Max width in pixels (covers retina displays)
-    MAX_IMAGE_HEIGHT = 400  # Max height in pixels
-    TARGET_SIZE_KB = 70     # Target file size in KB
-    WEBP_QUALITY = 75       # Starting quality for WebP
-
-    def compress_image(image_data: bytes, target_kb: int = TARGET_SIZE_KB) -> tuple[bytes, str]:
-        """
-        Compress image to target size using WebP format.
-        Returns (compressed_bytes, extension).
-        """
-        logger.debug(f"[COMPRESS] Called with {len(image_data)} bytes, PILLOW={PILLOW_AVAILABLE}")
-        if not PILLOW_AVAILABLE:
-            logger.warning("[COMPRESS] Pillow not available!")
-            return image_data, '.jpg'  # Return original if Pillow not available
-
-        try:
-            img = Image.open(BytesIO(image_data))
-            original_size = len(image_data)
-            orig_w, orig_h = img.width, img.height
-            logger.debug(f"[COMPRESS] Image: {orig_w}x{orig_h}")
-
-            # Convert to RGB if necessary (for PNG with transparency)
-            if img.mode in ('RGBA', 'P'):
-                img = img.convert('RGB')
-
-            # Resize if too large (check both width and height)
-            if img.width > MAX_IMAGE_WIDTH or img.height > MAX_IMAGE_HEIGHT:
-                width_ratio = MAX_IMAGE_WIDTH / img.width
-                height_ratio = MAX_IMAGE_HEIGHT / img.height
-                ratio = min(width_ratio, height_ratio)
-                new_width = int(img.width * ratio)
-                new_height = int(img.height * ratio)
-                img = img.resize((new_width, new_height), Image.Resampling.LANCZOS)
-                logger.debug(f"Resized {orig_w}x{orig_h} -> {new_width}x{new_height}")
-
-            # Try WebP with decreasing quality until target size reached
-            quality = WEBP_QUALITY
-            while quality >= 20:
-                buffer = BytesIO()
-                img.save(buffer, format='WEBP', quality=quality, optimize=True)
-                final_size = buffer.tell()
-                if final_size <= target_kb * 1024 or quality <= 20:
-                    logger.debug(f"Compressed {original_size//1024}KB -> {final_size//1024}KB (q={quality})")
-                    return buffer.getvalue(), '.webp'
-                quality -= 10
-
-            return buffer.getvalue(), '.webp'
-
-        except Exception as e:
-            logger.warning(f"Image compression failed: {e}, using original")
-            return image_data, '.jpg'
 
     # Retry settings
     MAX_RETRIES_PER_SESSION = 3
@@ -332,6 +276,8 @@ async def _download_images_task(
     MAX_429_PER_DOMAIN = 2  # Skip domain after this many 429s
     MAX_TOTAL_ATTEMPTS = 5  # Mark as permanently failed after this many total attempts
     MAX_IMAGE_SIZE = 30 * 1024 * 1024  # 30 MB - reject oversized responses
+    # Total disk space for all recipe images (0 = no limit)
+    max_storage_bytes = max(0, settings.recipe_image_storage_max_mb) * 1024 * 1024
 
     def image_too_large_message(size_bytes: int) -> str:
         return f"Image too large ({size_bytes // 1024 // 1024} MB)"
@@ -563,6 +509,13 @@ async def _download_images_task(
             eta_str = f"{int(estimated_seconds / 60)}min"
         set_message("config.images_progress_downloading", {"total": len(images_to_download), "eta": eta_str})
 
+        # Stop before the image folder can fill the disk. Remove unused images
+        # first if the limit is already reached.
+        storage_bytes = recipe_image_storage_bytes(RECIPE_IMAGES_DIR)
+        if max_storage_bytes and storage_bytes >= max_storage_bytes:
+            _prune_recipe_image_orphans_after_download()
+            storage_bytes = recipe_image_storage_bytes(RECIPE_IMAGES_DIR)
+
         # Track 429s per domain during this session
         domain_429_count = defaultdict(int)
         blocked_domains = set()
@@ -573,6 +526,17 @@ async def _download_images_task(
                     if not image_download_state["running"]:
                         image_download_state["status"] = "cancelled"
                         set_message("config.images_progress_cancelled")
+                        return
+
+                    if max_storage_bytes and storage_bytes >= max_storage_bytes:
+                        logger.warning(
+                            f"Image download stopped: the limit of {settings.recipe_image_storage_max_mb} MB "
+                            "is reached (RECIPE_IMAGE_STORAGE_MAX_MB)"
+                        )
+                        image_download_state["status"] = "error"
+                        set_message("config.images_progress_storage_full", {
+                            "limit": settings.recipe_image_storage_max_mb
+                        })
                         return
 
                     image_download_state["processed"] = i + 1
@@ -643,10 +607,10 @@ async def _download_images_task(
                                     if too_large:
                                         break
 
-                                    # Compress the image before saving
-                                    compressed_data, ext = compress_image(bytes(image_data))
-                                    with open(filepath, 'wb') as f:
-                                        f.write(compressed_data)
+                                    # Always save our own WebP version, never the original bytes
+                                    webp_data = await convert_recipe_image(bytes(image_data))
+                                    save_recipe_image(filepath, webp_data)
+                                    storage_bytes += len(webp_data)
 
                                     # Update database with local image path
                                     local_path = f"/static/recipe_images/{url_hash}.webp"
@@ -691,6 +655,11 @@ async def _download_images_task(
                                     if attempt < MAX_RETRIES_PER_SESSION - 1:
                                         await response.aclose()
                                         await asyncio.sleep(RETRY_BACKOFF[attempt])
+
+                        except RecipeImageError as e:
+                            last_error = str(e)
+                            logger.warning(f"Skipping {image_url}: {last_error}")
+                            break  # The same file would fail again
 
                         except httpx.TimeoutException:
                             last_error = "Timeout"

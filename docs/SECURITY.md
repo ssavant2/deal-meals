@@ -36,6 +36,12 @@ Within that model, the app still has several hardening measures in place.
   before fetching them, and validates final URLs after redirects.
 - **Image download checks.** Recipe image downloads validate URLs before fetching
   remote images.
+- **Isolated image processing.** Each downloaded image is converted in its own
+  short-lived process with memory and time limits and without credentials in its
+  environment. Only JPEG, PNG, WebP and GIF are accepted, with a pixel limit.
+  Only the converted WebP version is saved, never the original file.
+- **Image storage limit.** Recipe images may use at most 2048 MB in total by
+  default (`RECIPE_IMAGE_STORAGE_MAX_MB`).
 
 ## Container / Deployment Hardening
 

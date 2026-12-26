@@ -519,6 +519,7 @@ UI = {
     'config.images_progress_complete_errors': 'Klart! {downloaded} bilder nedladdade, {errors} fel',
     'config.images_progress_complete_blocked': 'Klart! {downloaded} bilder nedladdade, {blocked} domäner blockerade',
     'config.images_progress_cancelled': 'Avbruten',
+    'config.images_progress_storage_full': 'Bildmappen är full (max {limit} MB). Rensa bilderna eller höj RECIPE_IMAGE_STORAGE_MAX_MB i .env.',
     'config.images_cancelling': 'Avbryter...',
     'config.images_cancelled': 'Nedladdning avbruten',
     'config.images_cancel_error': 'Kunde inte avbryta',

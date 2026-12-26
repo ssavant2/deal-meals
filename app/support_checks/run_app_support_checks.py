@@ -29,6 +29,7 @@ CHECKS = [
     "run_database_session_defaults_checks.py",
     "run_schema_contract_checks.py",
     "run_compose_credential_checks.py",
+    "run_recipe_image_processing_checks.py",
     "run_candidate_term_detail_checks.py",
     "run_candidate_refresh_guard_checks.py",
     "run_recipe_ingredient_term_map_checks.py",

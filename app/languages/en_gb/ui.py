@@ -519,6 +519,7 @@ UI = {
     'config.images_progress_complete_errors': 'Done! {downloaded} images downloaded, {errors} errors',
     'config.images_progress_complete_blocked': 'Done! {downloaded} images downloaded, {blocked} domains blocked',
     'config.images_progress_cancelled': 'Cancelled',
+    'config.images_progress_storage_full': 'The image folder is full (max {limit} MB). Clear the images or raise RECIPE_IMAGE_STORAGE_MAX_MB in .env.',
     'config.images_cancelling': 'Cancelling...',
     'config.images_cancelled': 'Download cancelled',
     'config.images_cancel_error': 'Could not cancel',
