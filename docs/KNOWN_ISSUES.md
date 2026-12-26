@@ -26,7 +26,7 @@ take several minutes. E-commerce offers already include ordinary prices.
 ### E-commerce: long fetches
 A promotion can cover many varieties of a product, and most of them are hidden
 behind the promotion. The app looks them up one promotion at a time, with pauses.
-Willys takes a few minutes and Hemköp around seven. Physical stores only publish
+Willys takes a few minutes and Hemköp eight to nine. Physical stores only publish
 one row per promotion, so varieties cannot be listed there.
 
 ## Arla
