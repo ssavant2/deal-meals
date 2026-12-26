@@ -2019,6 +2019,13 @@ source = "tortilla chips ost"
 target = "tortillachipsost"
 reason = "Cheese flavored tortilla chips written as separate words, the same as the joined form."
 
+[[space_normalizations]]
+id = "runtime_space_normalization_philadelphia_vasterbottensost_philadelphia_farskost_vasterbotten"
+status = "active"
+source = "philadelphia västerbottensost"
+target = "philadelphia färskost västerbotten"
+reason = "Philadelphia Västerbottensost is a flavored cream cheese, not the hard cheese. Reading it as cream cheese lets the recipe find that product."
+
 [[keyword_set_updates]]
 id = "runtime_important_short_keyword_add_hirs"
 status = "active"
