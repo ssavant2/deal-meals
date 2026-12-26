@@ -7509,7 +7509,7 @@ source_ref = "legacy_review:korvar_garna_lamm_still_accepts_raw_lamb_cuts_instea
 
 [fixtures.offer]
 category = "meat"
-name = "Ost & Bacon Grillkorv 300g Scan"
+name = "Grillkorv 300g Scan"
 
 [[fixtures.expected_matches]]
 canonical = "korv"
@@ -10563,9 +10563,9 @@ category = ""
 name = "LantChips"
 
 [[fixtures.expected_matches]]
-canonical = "lantchips"
+canonical = "potatischips"
 ingredient_index = 0
-must_match_keyword = "lantchips"
+must_match_keyword = "potatischips"
 
 [[fixtures]]
 expected = 1

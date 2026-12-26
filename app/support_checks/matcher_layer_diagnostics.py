@@ -138,6 +138,8 @@ _DECLARED_DIAGNOSTIC_CANONICAL_GROUPS = (
     frozenset({"chili", "fläskkarré", "karré"}),
     frozenset({"cheddar", "mature", "violife"}),
     frozenset({"fraiche", "franskaörter"}),
+    # Ordinary potato chips under different names; flavors are kept out separately.
+    frozenset({"chips", "potatischips", "lantchips"}),
 )
 
 

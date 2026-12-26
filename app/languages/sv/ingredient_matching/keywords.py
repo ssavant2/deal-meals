@@ -1027,7 +1027,8 @@ PROCESSED_FOODS: FrozenSet[str] = frozenset({
     'krisp',  # "Krisp Jordgubb Havre" / "Kakao Dadel Krisp Granola" — snack bars, not salad
     'majssnacks',  # "Majssnacks Corners Chili & Lime Style" - snack, not ingredient
     'cheetos',  # "Cheetos med ost & ketchupsmak" — flavored snack, not cheese
-    'västkustchips', 'vastkustchips',  # chip brand compound word ("Västkustchips Havssalt & Vinäger")
+    # Note: 'västkustchips' removed - it is normalized to 'chips', so plain sea salt chips match
+    # and the flavor rules for chips keep the other varieties out.
     # Note: 'chips' removed - tortilla chips CAN be recipe ingredients
     # chips is in CARRIER_PRODUCTS instead (strips flavor words, keeps 'chips' keyword)
 

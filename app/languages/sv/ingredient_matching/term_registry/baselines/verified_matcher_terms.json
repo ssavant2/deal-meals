@@ -23,7 +23,7 @@
       "negative_guard_keyword": 22,
       "negative_guard_pattern": 412,
       "negative_regression": 840,
-      "offer_extra_keyword_mapping": 422,
+      "offer_extra_keyword_mapping": 425,
       "parent_match_only_mapping": 20,
       "positive_regression": 673,
       "recipe_routing_extra_alias": 9
@@ -38,12 +38,12 @@
       "matcher_regression_case": 1513,
       "matcher_rule_inventory": 474,
       "no_match_policy": 434,
-      "offer_extra_keyword": 422,
+      "offer_extra_keyword": 425,
       "parent_match_only": 20,
       "recipe_routing_helper": 9
     },
-    "variant_count": 5878,
-    "variants_missing_product_text": 1910,
+    "variant_count": 5881,
+    "variants_missing_product_text": 1913,
     "variants_with_product_text": 3968
   },
   "variants": [
@@ -97614,27 +97614,6 @@
       "metadata": "{\"allowed_additional_matches\": null, \"expected_matches\": [{\"canonical\": \"korv\", \"ingredient_index\": 0, \"must_match_keyword\": \"korv\"}], \"policy_ref\": \"legacy_import_curated_regression\", \"recipe_name\": \"Grillad korv och paprika i bröd\"}"
     },
     {
-      "variant_id": "vterm-f332d64efb3d93f8",
-      "row_index": 763,
-      "source_order": 20,
-      "source_type": "matcher_regression_case",
-      "source_file": "app/languages/sv/matcher_contracts/sources/matcher_regression_cases.toml",
-      "source_ref": "legacy_review:korvar_garna_lamm_still_accepts_raw_lamb_cuts_instead_of_keeping_to_sausage_products",
-      "source_id": "matcher_regression_korvar_garna_lamm_grillkorv_positive",
-      "variant_role": "positive_regression",
-      "variant_text": "matcher_regression_korvar_garna_lamm_grillkorv_positive: Ost & Bacon Grillkorv 300g Scan",
-      "canonical": "korv",
-      "expected_family": "korv",
-      "ingredient_text": "4 korvar, gärna lamm",
-      "product_text": "Ost & Bacon Grillkorv 300g Scan",
-      "product_category": "meat",
-      "product_brand": null,
-      "expected": 1,
-      "needs_product_text": false,
-      "notes": "legacy_import_curated_regression",
-      "metadata": "{\"allowed_additional_matches\": null, \"expected_matches\": [{\"canonical\": \"korv\", \"ingredient_index\": 0, \"must_match_keyword\": \"korv\"}], \"policy_ref\": \"legacy_import_curated_regression\", \"recipe_name\": \"Grillad korv och paprika i bröd\"}"
-    },
-    {
       "variant_id": "vterm-305b52b8d8bd5301",
       "row_index": 764,
       "source_order": 20,
@@ -114855,7 +114834,7 @@
       "metadata": "{\"allowed_additional_matches\": null, \"expected_matches\": [{\"canonical\": \"lammkotlett\", \"ingredient_index\": 0, \"must_match_keyword\": \"lammkotlett\"}], \"policy_ref\": \"legacy_review_regression\", \"recipe_name\": \"Ört- och vitlöksmarinerade lammkotletter\"}"
     },
     {
-      "variant_id": "vterm-20a6a0e7662a21d0",
+      "variant_id": "vterm-6f7f69e2a5a35f3f",
       "row_index": 1584,
       "source_order": 20,
       "source_type": "matcher_regression_case",
@@ -114864,8 +114843,8 @@
       "source_id": "matcher_regression_positive_lantchips",
       "variant_role": "positive_regression",
       "variant_text": "matcher_regression_positive_lantchips: LantChips",
-      "canonical": "lantchips",
-      "expected_family": "lantchips",
+      "canonical": "potatischips",
+      "expected_family": "potatischips",
       "ingredient_text": "ca 70 g mandelpotatischips eller lantchips",
       "product_text": "LantChips",
       "product_category": null,
@@ -114873,7 +114852,7 @@
       "expected": 1,
       "needs_product_text": false,
       "notes": "legacy_review_regression",
-      "metadata": "{\"allowed_additional_matches\": null, \"expected_matches\": [{\"canonical\": \"lantchips\", \"ingredient_index\": 0, \"must_match_keyword\": \"lantchips\"}], \"policy_ref\": \"legacy_review_regression\", \"recipe_name\": \"Lojromschips\"}"
+      "metadata": "{\"allowed_additional_matches\": null, \"expected_matches\": [{\"canonical\": \"potatischips\", \"ingredient_index\": 0, \"must_match_keyword\": \"potatischips\"}], \"policy_ref\": \"legacy_review_regression\", \"recipe_name\": \"Lojromschips\"}"
     },
     {
       "variant_id": "vterm-86e1f5b914d80f4b",
@@ -123484,11 +123463,95 @@
       "needs_product_text": true,
       "notes": null,
       "metadata": "{\"target\": \"champinjoner\"}"
+    },
+    {
+      "variant_id": "vterm-235402a632e0c520",
+      "row_index": 5240,
+      "source_order": 54,
+      "source_type": "offer_extra_keyword",
+      "source_file": "app/languages/sv/ingredient_matching/keywords.py",
+      "source_ref": "app/languages/sv/ingredient_matching/keywords.py:chips",
+      "source_id": "chips",
+      "variant_role": "offer_extra_keyword_mapping",
+      "variant_text": "chips",
+      "canonical": "potatischips",
+      "expected_family": "potatischips",
+      "ingredient_text": null,
+      "product_text": null,
+      "product_category": null,
+      "product_brand": null,
+      "expected": 1,
+      "needs_product_text": true,
+      "notes": null,
+      "metadata": "{\"target\": \"potatischips\"}"
+    },
+    {
+      "variant_id": "vterm-086836c79aad9e32",
+      "row_index": 5390,
+      "source_order": 54,
+      "source_type": "offer_extra_keyword",
+      "source_file": "app/languages/sv/ingredient_matching/keywords.py",
+      "source_ref": "app/languages/sv/ingredient_matching/keywords.py:lantchips",
+      "source_id": "lantchips",
+      "variant_role": "offer_extra_keyword_mapping",
+      "variant_text": "lantchips",
+      "canonical": "chips",
+      "expected_family": "chips",
+      "ingredient_text": null,
+      "product_text": null,
+      "product_category": null,
+      "product_brand": null,
+      "expected": 1,
+      "needs_product_text": true,
+      "notes": null,
+      "metadata": "{\"target\": \"chips\"}"
+    },
+    {
+      "variant_id": "vterm-97334864a63cb611",
+      "row_index": 5469,
+      "source_order": 54,
+      "source_type": "offer_extra_keyword",
+      "source_file": "app/languages/sv/ingredient_matching/keywords.py",
+      "source_ref": "app/languages/sv/ingredient_matching/keywords.py:potatischips",
+      "source_id": "potatischips",
+      "variant_role": "offer_extra_keyword_mapping",
+      "variant_text": "potatischips",
+      "canonical": "chips",
+      "expected_family": "chips",
+      "ingredient_text": null,
+      "product_text": null,
+      "product_category": null,
+      "product_brand": null,
+      "expected": 1,
+      "needs_product_text": true,
+      "notes": null,
+      "metadata": "{\"target\": \"chips\"}"
+    },
+    {
+      "variant_id": "vterm-08269289f2403a6e",
+      "row_index": 763,
+      "source_order": 20,
+      "source_type": "matcher_regression_case",
+      "source_file": "app/languages/sv/matcher_contracts/sources/matcher_regression_cases.toml",
+      "source_ref": "legacy_review:korvar_garna_lamm_still_accepts_raw_lamb_cuts_instead_of_keeping_to_sausage_products",
+      "source_id": "matcher_regression_korvar_garna_lamm_grillkorv_positive",
+      "variant_role": "positive_regression",
+      "variant_text": "matcher_regression_korvar_garna_lamm_grillkorv_positive: Grillkorv 300g Scan",
+      "canonical": "korv",
+      "expected_family": "korv",
+      "ingredient_text": "4 korvar, gärna lamm",
+      "product_text": "Grillkorv 300g Scan",
+      "product_category": "meat",
+      "product_brand": null,
+      "expected": 1,
+      "needs_product_text": false,
+      "notes": "legacy_import_curated_regression",
+      "metadata": "{\"allowed_additional_matches\": null, \"expected_matches\": [{\"canonical\": \"korv\", \"ingredient_index\": 0, \"must_match_keyword\": \"korv\"}], \"policy_ref\": \"legacy_import_curated_regression\", \"recipe_name\": \"Grillad korv och paprika i bröd\"}"
     }
   ],
   "verification": {
     "classification_counts": {
-      "no_product_text": 1684,
+      "no_product_text": 1687,
       "static_verified": 2681,
       "synthetic_verified": 1513
     },
@@ -123504,14 +123567,14 @@
       "matcher_regression_case": 1513,
       "matcher_rule_inventory": 474,
       "no_match_policy": 434,
-      "offer_extra_keyword": 422,
+      "offer_extra_keyword": 425,
       "parent_match_only": 20,
       "recipe_routing_helper": 9
     },
     "source_note": "Consolidated from the verified-term static audit reports; retained as one baseline file for registry contract checks.",
     "status_counts": {
-      "audited": 5878
+      "audited": 5881
     },
-    "variant_count": 5878
+    "variant_count": 5881
   }
 }

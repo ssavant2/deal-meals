@@ -1222,9 +1222,9 @@ start = 1692
 
 [[inventory.line_refs]]
 anchor = "'nori', 'alger',  # seaweed sheets/generic algae — \"Sushi Nori Roasted Seeweed\""
-end = 1895
+end = 1896
 path = "app/languages/sv/ingredient_matching/keywords.py"
-start = 1895
+start = 1896
 
 [[inventory]]
 adapter_ref = "no_match_policies:policy_oregano_not_vegan_cheese_carrier"
@@ -1508,9 +1508,9 @@ status = "wrapped_adapter"
 
 [[inventory.line_refs]]
 anchor = "'spareribs': 'revbensspjäll',"
-end = 1826
+end = 1827
 path = "app/languages/sv/ingredient_matching/keywords.py"
-start = 1826
+start = 1827
 
 [[inventory.line_refs]]
 anchor = "'revbensspjäll': {'rub'},  # \"BBQ rub Ribs\" — spice rub product, not actual ribs/revbensspjäll"
@@ -3122,9 +3122,9 @@ start = 2486
 
 [[inventory.line_refs]]
 anchor = "'polly',  # candy brand used as explicit dessert/baking ingredient"
-end = 2036
+end = 2037
 path = "app/languages/sv/ingredient_matching/keywords.py"
-start = 2036
+start = 2037
 
 [[inventory]]
 adapter_ref = "backend_validation.events:carrier_flavor_context:product_flavor_carrier"
@@ -3147,15 +3147,15 @@ start = 907
 
 [[inventory.line_refs]]
 anchor = "'strössel', 'strossel',  # \"Choklad Strössel\" — baking decoration, not choklad"
-end = 1346
+end = 1347
 path = "app/languages/sv/ingredient_matching/keywords.py"
-start = 1346
+start = 1347
 
 [[inventory.line_refs]]
 anchor = "'strössel', 'strossel',  # \"Munk Rosa Strössel\" - strössel is the topping"
-end = 1722
+end = 1723
 path = "app/languages/sv/ingredient_matching/keywords.py"
-start = 1722
+start = 1723
 
 [[inventory]]
 adapter_ref = "backend_validation.events:carrier_flavor_context:recipe_ingredient_blocker"
@@ -4159,9 +4159,9 @@ start = 2533
 
 [[inventory.line_refs]]
 anchor = "'oreo',  # Oreo cookies (\"Oreo Original Kakor\" ≠ kakor in recipes)"
-end = 1332
+end = 1333
 path = "app/languages/sv/ingredient_matching/keywords.py"
-start = 1332
+start = 1333
 
 [[inventory]]
 adapter_ref = "match_bridges:bridge_savoiardikex_specialty"

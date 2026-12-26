@@ -253,8 +253,12 @@ COOKING_CHIP_COMPOUNDS = (
     'mandelpotatischips', 'lantchips',
     'sjögräschips', 'sjograschips',
 )
-# Salt descriptors that indicate plain (unflavored) chips
-PLAIN_CHIPS_SALT_WORDS = ('lättsaltade', 'lattsaltade', 'saltade', 'havssalt', 'salted')
+# Descriptors that indicate plain (unflavored) chips. Flavored varieties that also
+# carry one of these words are kept out by the matcher's flavor rules for chips.
+PLAIN_CHIPS_SALT_WORDS = (
+    'lättsaltade', 'lattsaltade', 'saltade', 'havssalt', 'salted',
+    'naturell', 'original',
+)
 
 
 def is_cooking_chips(name_lower: str) -> bool:

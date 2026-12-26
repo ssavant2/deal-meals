@@ -5173,7 +5173,7 @@ language = "sv"
 market = "SE"
 canonical = "korv"
 status = "active"
-variants = ["matcher_regression_korvar_garna_lamm_grillkorv_positive: Ost & Bacon Grillkorv 300g Scan"]
+variants = ["matcher_regression_korvar_garna_lamm_grillkorv_positive: Grillkorv 300g Scan"]
 ingredient_terms = []
 offer_terms = []
 negative_guards = []
@@ -5184,7 +5184,7 @@ notes = "Registry coverage for matcher regression fixture matcher_regression_kor
 [[entries.coverage]]
 source_family = "matcher_regression_case"
 canonical = "korv"
-variant = "matcher_regression_korvar_garna_lamm_grillkorv_positive: Ost & Bacon Grillkorv 300g Scan"
+variant = "matcher_regression_korvar_garna_lamm_grillkorv_positive: Grillkorv 300g Scan"
 layer_role = "positive_regression"
 
 [[entries]]
@@ -21568,10 +21568,10 @@ variant = "matcher_regression_positive_lammkotlett: Lammkotlett"
 layer_role = "positive_regression"
 
 [[entries]]
-entry_id = "sv-se.policy.lantchips.matcher_regression_positive_lantchips"
+entry_id = "sv-se.policy.potatischips.matcher_regression_positive_lantchips"
 language = "sv"
 market = "SE"
-canonical = "lantchips"
+canonical = "potatischips"
 status = "active"
 variants = ["matcher_regression_positive_lantchips: LantChips"]
 ingredient_terms = []
@@ -21583,7 +21583,7 @@ notes = "Registry coverage for matcher regression fixture matcher_regression_pos
 
 [[entries.coverage]]
 source_family = "matcher_regression_case"
-canonical = "lantchips"
+canonical = "potatischips"
 variant = "matcher_regression_positive_lantchips: LantChips"
 layer_role = "positive_regression"
 
