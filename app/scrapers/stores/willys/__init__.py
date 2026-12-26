@@ -721,14 +721,16 @@ class WillysStore(StorePlugin):
                 image_url = item['image'].get('url')
 
             # Product URL
-            # Willys campaign API no longer sends top-level `code` reliably.
-            # Use `mainProductCode` from the promotion payload when available.
+            # Use the product's own code first. `mainProductCode` is shared by every
+            # product in the same promotion, and offers are saved once per link, so
+            # using it for all of them would keep only one variety per promotion.
+            # Physical stores send no own code, only `mainProductCode`.
             product_url = None
-            product_code = None
-            if promotions:
+            product_code = item.get('code')
+            if not product_code and promotions:
                 product_code = promotions[0].get('mainProductCode')
             if not product_code:
-                product_code = item.get('code') or item.get('productCode') or item.get('id')
+                product_code = item.get('productCode') or item.get('id')
 
             if product_code:
                 product_url = f"{self.base_url}/produkt/{product_code}"
@@ -1392,6 +1394,8 @@ class WillysStore(StorePlugin):
     # Hemköp uses 10s; we use 1.5s since each call is lightweight.
     VARIANT_API_DELAY = 1.5
     VARIANT_API_PROGRESS_EVERY = 10
+    # Safety limit: 10 pages with 20 products each per promotion
+    VARIANT_API_MAX_PAGES = 10
 
     @staticmethod
     def _format_eta(seconds: Optional[float]) -> str:
@@ -1438,8 +1442,8 @@ class WillysStore(StorePlugin):
                 logger.info(f"Campaign API returned {len(results)} products")
 
                 # Track promotions that need variant expansion (deduplicated)
-                seen_promo_codes = set()
-                promo_variants_to_fetch = []
+                # Promotion code -> all product codes in it
+                promo_variants_to_fetch: Dict[str, set] = {}
 
                 for item in results:
                     item_code = item.get('code', '')
@@ -1453,9 +1457,8 @@ class WillysStore(StorePlugin):
                     for promo in item.get('potentialPromotions', []):
                         promo_codes = promo.get('productCodes') or []
                         promo_code = promo.get('code', '')
-                        if len(promo_codes) > 1 and promo_code and promo_code not in seen_promo_codes:
-                            seen_promo_codes.add(promo_code)
-                            promo_variants_to_fetch.append(promo_code)
+                        if len(promo_codes) > 1 and promo_code:
+                            promo_variants_to_fetch[promo_code] = set(promo_codes)
 
                 base_count = len(products)
                 logger.info(f"Parsed {base_count} base products, {len(promo_variants_to_fetch)} promotions have hidden variants")
@@ -1482,21 +1485,52 @@ class WillysStore(StorePlugin):
 
         return products
 
+    async def _fetch_promotion_items(
+        self,
+        client: httpx.AsyncClient,
+        promo_code: str,
+    ) -> List[Dict]:
+        """Fetch every product in one promotion.
+
+        The API returns at most 20 products per page, so larger promotions
+        need more than one request.
+        """
+        url = f"{self.base_url}/axfood/rest/promotions/{promo_code}/products"
+        items: List[Dict] = []
+
+        for page in range(self.VARIANT_API_MAX_PAGES):
+            if page:
+                await asyncio.sleep(self.VARIANT_API_DELAY)
+            resp = await client.get(url, params={"page": page})
+
+            if resp.status_code != 200:
+                logger.debug(f"Promotion API returned {resp.status_code} for {promo_code} (page {page})")
+                break
+
+            data = resp.json()
+            page_items = data.get('items') or []
+            items.extend(page_items)
+            if not page_items or page + 1 >= int(data.get('totalPages') or 1):
+                break
+
+        return items
+
     async def _fetch_promotion_variants(
         self,
         client: httpx.AsyncClient,
-        promo_codes: List[str],
+        promotions: Dict[str, set],
         seen_codes: set,
         *,
         base_count: int = 0,
     ) -> List[Dict]:
         """Fetch variant products from the promotions API.
 
-        For each promotion code, calls /axfood/rest/promotions/{code}/products
+        `promotions` maps each promotion code to the product codes in it.
+        For each promotion, calls /axfood/rest/promotions/{code}/products
         and parses products not already seen in the main campaign results.
         """
         variant_products = []
-        total = len(promo_codes)
+        total = len(promotions)
         started_at = time.perf_counter()
 
         if total:
@@ -1513,17 +1547,12 @@ class WillysStore(StorePlugin):
                 },
             )
 
-        for i, promo_code in enumerate(promo_codes):
+        for i, (promo_code, product_codes) in enumerate(promotions.items()):
+            # The same product can be in several promotions. Skip the request when
+            # every product in this one has already been fetched.
+            needs_request = not product_codes <= seen_codes
             try:
-                url = f"{self.base_url}/axfood/rest/promotions/{promo_code}/products"
-                resp = await client.get(url)
-
-                if resp.status_code != 200:
-                    logger.debug(f"Promotion API returned {resp.status_code} for {promo_code}")
-                    continue
-
-                data = resp.json()
-                items = data.get('items', [])
+                items = await self._fetch_promotion_items(client, promo_code) if needs_request else []
                 new_count = 0
 
                 for item in items:
@@ -1544,7 +1573,7 @@ class WillysStore(StorePlugin):
                 logger.debug(f"Error fetching promotion {promo_code}: {e}")
 
             # Polite delay between API calls
-            if i < len(promo_codes) - 1:
+            if needs_request and i < total - 1:
                 await asyncio.sleep(self.VARIANT_API_DELAY)
 
             done = i + 1

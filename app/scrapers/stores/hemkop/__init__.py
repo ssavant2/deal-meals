@@ -18,12 +18,20 @@ from scrapers.stores.weight_utils import parse_weight
 from constants_timeouts import HTTP_TIMEOUT
 import httpx
 import asyncio
+import time
 from utils.security import ssrf_safe_event_hook
 from datetime import datetime, timezone
 
 
 # Polite delay between API requests (seconds)
 API_REQUEST_DELAY = 10
+
+# Polite delay between the lightweight per-promotion requests (seconds)
+VARIANT_API_DELAY = 1.5
+# Report progress after this many promotions
+VARIANT_API_PROGRESS_EVERY = 10
+# Safety limit: 10 pages with 20 products each per promotion
+VARIANT_API_MAX_PAGES = 10
 
 
 class HemkopStore(StorePlugin):
@@ -214,6 +222,7 @@ class HemkopStore(StorePlugin):
     async def scrape_offers(self, credentials: Optional[Dict] = None) -> StoreScrapeResult:
         """Scrape offers from Hemköp."""
         logger.info("Starting Hemköp scraping...")
+        self._scrape_meta = None
 
         location_type = credentials.get('location_type', 'ehandel') if credentials else 'ehandel'
         location_id = credentials.get('location_id') if credentials else None
@@ -647,11 +656,125 @@ class HemkopStore(StorePlugin):
                     logger.warning(f"Failed to parse online product: {e}")
                     continue
 
+            # The campaign list only holds one product per promotion.
+            # Fetch the other varieties in the same promotions as well.
+            base_count = len(products)
+            products.extend(
+                await self._fetch_promotion_variants(results, headers, base_count=base_count)
+            )
+            self._scrape_meta = {
+                "base_count": base_count,
+                "variant_count": len(products) - base_count,
+            }
+
             return products
 
         except Exception as e:
             logger.error(f"Error scraping online campaigns: {e}")
             return []
+
+    @staticmethod
+    def _format_eta(seconds: float) -> str:
+        """Format remaining time for the progress message."""
+        seconds = max(0, int(round(seconds)))
+        if seconds < 60:
+            return f"{seconds} s"
+        return f"{max(1, int(round(seconds / 60)))} min"
+
+    async def _fetch_promotion_items(self, client: httpx.AsyncClient, promo_code: str) -> List[Dict]:
+        """Fetch every product in one promotion (the API returns 20 per page)."""
+        url = f"{self.base_url}/axfood/rest/promotions/{promo_code}/products"
+        items: List[Dict] = []
+
+        for page in range(VARIANT_API_MAX_PAGES):
+            if page:
+                await asyncio.sleep(VARIANT_API_DELAY)
+            response = await client.get(url, params={"page": page})
+            if response.status_code != 200:
+                logger.debug(f"Promotion API returned {response.status_code} for {promo_code} (page {page})")
+                break
+
+            data = response.json()
+            page_items = data.get('items') or []
+            items.extend(page_items)
+            if not page_items or page + 1 >= int(data.get('totalPages') or 1):
+                break
+
+        return items
+
+    async def _fetch_promotion_variants(
+        self,
+        results: List[Dict],
+        headers: Dict[str, str],
+        *,
+        base_count: int,
+    ) -> List[Dict]:
+        """Fetch the varieties that the campaign list leaves out.
+
+        A failed promotion is skipped, so the products already found are kept.
+        """
+        seen_codes = {item.get('code') for item in results if item.get('code')}
+
+        # Promotion code -> all product codes in it, for promotions with several products
+        promotions: Dict[str, set] = {}
+        for item in results:
+            for promo in item.get('potentialPromotions') or []:
+                codes = promo.get('productCodes') or []
+                if promo.get('code') and len(codes) > 1:
+                    promotions[promo['code']] = set(codes)
+
+        variants: List[Dict] = []
+        total = len(promotions)
+        if not total:
+            return variants
+
+        logger.info(f"Fetching hidden Hemköp variants: {total} promotions")
+        started_at = time.perf_counter()
+
+        async with httpx.AsyncClient(
+            headers=headers,
+            timeout=HTTP_TIMEOUT,
+            event_hooks={"request": [ssrf_safe_event_hook]},
+        ) as client:
+            for done, (promo_code, codes) in enumerate(promotions.items(), start=1):
+                # The same product can be in several promotions. Skip the request
+                # when every product in this one has already been fetched.
+                if not codes <= seen_codes:
+                    try:
+                        for item in await self._fetch_promotion_items(client, promo_code):
+                            item_code = item.get('code')
+                            if not item_code or item_code in seen_codes:
+                                continue
+                            seen_codes.add(item_code)
+                            product = self._parse_campaign_product(item)
+                            if product:
+                                variants.append(product)
+                    except Exception as e:
+                        logger.warning(f"Failed to fetch Hemköp promotion {promo_code}: {e}")
+
+                    if done < total:
+                        await asyncio.sleep(VARIANT_API_DELAY)
+
+                if done % VARIANT_API_PROGRESS_EVERY == 0 or done == total:
+                    elapsed = time.perf_counter() - started_at
+                    eta = self._format_eta((total - done) * elapsed / done)
+                    logger.info(
+                        f"Hemköp hidden variants progress: {done}/{total} promotions, "
+                        f"variants={len(variants)}, eta={eta}"
+                    )
+                    await self._report_progress(
+                        progress=min(64, 20 + int((done / total) * 44)),
+                        message_key="ws.fetching_product_variants",
+                        message_params={
+                            "base": base_count,
+                            "done": done,
+                            "total": total,
+                            "variants": len(variants),
+                            "eta": eta,
+                        },
+                    )
+
+        return variants
 
     # ==================== PRODUCT PARSING ====================
 
@@ -768,14 +891,17 @@ class HemkopStore(StorePlugin):
             if 'image' in item and item['image']:
                 image_url = item['image'].get('url')
 
-            # Product URL via mainProductCode from promotions
-            # Hemköp resolves /produkt/{code} regardless of name slug, so we just need the code
+            # Product URL. Hemköp resolves /produkt/{code} regardless of name slug,
+            # so we just need the code. Use the product's own code first:
+            # `mainProductCode` is shared by every product in the same promotion, and
+            # offers are saved once per link, so using it for all of them would keep
+            # only one variety. Physical stores only send `mainProductCode`.
             product_url = None
-            product_code = None
-            if promotions:
+            product_code = item.get('code')
+            if not product_code and promotions:
                 product_code = promotions[0].get('mainProductCode')
             if not product_code:
-                product_code = item.get('code') or item.get('productCode') or item.get('id')
+                product_code = item.get('productCode') or item.get('id')
             if product_code:
                 product_url = f"{self.base_url}/produkt/{product_code}"
 

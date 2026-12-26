@@ -44,6 +44,7 @@ CHECKS = [
     "run_scraper_history_checks.py",
     "run_mathem_store_ssr_checks.py",
     "run_coop_store_api_checks.py",
+    "run_axfood_variant_checks.py",
     "run_scraper_health_checks.py",
     "run_ingredient_routing_mode_checks.py",
     "run_delta_ingredient_routing_policy_checks.py",
