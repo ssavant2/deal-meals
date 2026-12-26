@@ -16,7 +16,12 @@ API Research (Feb 2026):
 - DKE Offers API: https://external.api.coop.se/dke/offers/
 - Product Search API: https://external.api.coop.se/personalization/search/products
   (works with httpx + subscription key, used for price enrichment)
-- Offer APIs return 404 on direct calls - need Playwright for offer scraping
+
+E-commerce offers (Dec 2026) come from the same API as the website uses:
+- /ecommerce/coop/coopstore?postCode=...            delivery area -> store code
+- /personalization/search/products/promotions       one row per offer
+- /personalization/search/products/promotion        all products in one offer
+Reading the web page in a browser is only a fallback if the API stops working.
 """
 
 from typing import List, Dict, Optional
@@ -45,8 +50,10 @@ class CoopStore(StorePlugin):
     # Coop store types from sitemap
     STORE_TYPES = ["coop", "stora-coop", "x-tra", "coop-forum", "coop-konsum", "coop-mini"]
 
-    # Obfuscated CSS class for brand extraction (Coop may change this at any deploy)
-    BRAND_CSS_CLASS = "span.q5vMS42j"
+    # Obfuscated CSS classes for brand extraction (Coop may change them at any deploy)
+    BRAND_CSS_CLASS = "span.q5vMS42j, span.lVy2hIzY"
+    # Product cards on the e-commerce page. Coop used <article> until Dec 2026.
+    PRODUCT_CARD = '[data-testid="product-card"], article'
     STORE_CATALOG_CACHE_NAME = "coop_store_catalog"
 
     def __init__(self):
@@ -574,7 +581,207 @@ class CoopStore(StorePlugin):
 
     async def _scrape_ehandel_offers(self, postal_code: Optional[str] = None) -> List[Dict]:
         """
-        Scrape e-commerce offers with Playwright.
+        Scrape e-commerce offers from Coop's API, or from the web page if that fails.
+        """
+        try:
+            products = await self._scrape_ehandel_api(postal_code)
+            if products:
+                return products
+            logger.warning("Coop's offers API returned no products, trying the web page instead")
+        except Exception as e:
+            logger.warning(f"Coop's offers API failed, trying the web page instead: {e}")
+        return await self._scrape_ehandel_browser(postal_code)
+
+    async def _scrape_ehandel_api(self, postal_code: Optional[str]) -> List[Dict]:
+        """
+        Fetch all e-commerce offers for the user's delivery area.
+
+        The offer list has one row per offer. Offers that cover several products
+        ("Se X varor" on the website) need one more request for all products.
+        """
+        async with httpx.AsyncClient(
+            timeout=HTTP_TIMEOUT,
+            event_hooks={"request": [ssrf_safe_event_hook]},
+        ) as client:
+            store = await self._resolve_ehandel_store(client, postal_code)
+
+            # Step 1: the offer list, page by page
+            offers: List[Dict] = []
+            while len(offers) < self.OFFERS_MAX:
+                items, total = await self._fetch_offer_products(
+                    client, "promotions", store, skip=len(offers), extra_params={"only-primary": "true"}
+                )
+                offers.extend(items)
+                if not items or len(offers) >= total:
+                    break
+            logger.info(f"Coop e-commerce has {len(offers)} offers")
+
+            # Step 2: all products in each offer. The same product can be part of
+            # several offers; the first one is the offer Coop itself shows.
+            products: List[Dict] = []
+            seen_eans = set()
+            started_at = asyncio.get_event_loop().time()
+
+            def add(items: List[Dict], promotion_id: Optional[str]) -> None:
+                for item in items:
+                    if item.get("ean") in seen_eans:
+                        continue
+                    product = self._build_product_from_api_item(item, promotion_id)
+                    if product:
+                        seen_eans.add(item.get("ean"))
+                        products.append(product)
+
+            for done, offer in enumerate(offers, 1):
+                promotion_id = ((offer.get("onlinePromotions") or [{}])[0]).get("id")
+                add([offer], promotion_id)
+
+                if promotion_id and len(offer.get("promotionProductsEans") or []) > 1:
+                    try:
+                        items, _ = await self._fetch_offer_products(
+                            client, "promotion", store, extra_body={"promotionId": promotion_id}
+                        )
+                        add(items, promotion_id)
+                    except (httpx.HTTPError, ValueError) as e:
+                        # The first product in the offer is already added above
+                        logger.warning(f"Could not fetch all products in Coop offer {promotion_id}: {e}")
+                    await asyncio.sleep(self.OFFER_REQUEST_DELAY_SECONDS)
+
+                if done == 1 or done % 20 == 0 or done == len(offers):
+                    elapsed = asyncio.get_event_loop().time() - started_at
+                    await self._report_progress(
+                        progress=min(60, 10 + int(done / len(offers) * 50)),
+                        message_key="ws.fetching_product_variants",
+                        message_params={
+                            "base": len(offers),
+                            "done": done,
+                            "total": len(offers),
+                            "variants": max(len(products) - done, 0),
+                            "eta": self._format_progress_eta(elapsed / done * (len(offers) - done)),
+                        },
+                    )
+
+        self._scrape_meta = {
+            "base_count": len(offers),
+            "variant_count": max(len(products) - len(offers), 0),
+            "card_count": len(offers),
+        }
+        logger.info(f"Extracted {len(products)} products from {len(offers)} Coop offers")
+        return products
+
+    async def _resolve_ehandel_store(self, client: httpx.AsyncClient, postal_code: Optional[str]) -> str:
+        """Return the code of the store that delivers to the postal code."""
+        digits = re.sub(r"\D", "", postal_code or "")
+        if not digits:
+            logger.warning("No postal code saved, using Coop's default delivery area (Stockholm)")
+            return self.SEARCH_API_STORE
+
+        resp = await client.get(
+            self.DELIVERY_STORE_API_URL,
+            params={"api-version": "v1", "fields": "BASIC", "postCode": digits},
+            headers={"ocp-apim-subscription-key": self.SEARCH_API_KEY},
+        )
+        if resp.status_code == 400:
+            # Coop answers 400 when nobody delivers to the postal code
+            logger.warning("Coop does not deliver to the saved postal code, using the default area (Stockholm)")
+            return self.SEARCH_API_STORE
+        resp.raise_for_status()
+        store = resp.json()
+        logger.info(f"Coop deliveries come from {store.get('name')} ({store['code']})")
+        return str(store["code"])
+
+    async def _fetch_offer_products(
+        self,
+        client: httpx.AsyncClient,
+        endpoint: str,
+        store: str,
+        *,
+        skip: int = 0,
+        extra_params: Optional[Dict] = None,
+        extra_body: Optional[Dict] = None,
+    ) -> tuple[List[Dict], int]:
+        """Fetch one page from the offers API. Returns (products, total count)."""
+        results = await self._post_search_api(
+            client,
+            f"{self.SEARCH_API_URL}/{endpoint}",
+            params={
+                "api-version": "v2",
+                "store": store,
+                "groups": "CUSTOMER_PRIVATE",
+                "direct": "false",
+                **(extra_params or {}),
+            },
+            body={
+                "resultsOptions": {"skip": skip, "take": self.OFFERS_PAGE_SIZE, "sortBy": [], "facets": []},
+                "customData": {"personalizeCampaigns": False, "consent": False},
+                **(extra_body or {}),
+            },
+        )
+        return results.get("items") or [], int(results.get("count") or 0)
+
+    def _build_product_from_api_item(self, item: Dict, promotion_id: Optional[str]) -> Optional[Dict]:
+        """Convert one product from the offers API into the app's product shape."""
+        name = fix_swedish_chars((item.get("name") or "").strip())
+        if not name or self._is_noise_product(name):
+            return None
+
+        # Use the requested offer. A product can have more than one, best first.
+        promotions = item.get("onlinePromotions") or []
+        promotion = next((p for p in promotions if p.get("id") == promotion_id), None)
+        if promotion is None:
+            return None
+
+        def amount(price_data: Optional[Dict]) -> float:
+            return float((price_data or {}).get("b2cPrice") or 0)
+
+        # All prices are stored per piece. Weighed products (cheese, fruit) have
+        # a price per kilo in priceData and per piece in piecePriceData.
+        quantity = int(promotion.get("numberOfProductRequired") or 1)
+        total_price = amount(promotion.get("priceData"))
+        price = amount(promotion.get("piecePriceData"))
+        if not price and item.get("salesUnit") != "Vikt":
+            price = total_price / quantity
+        elif not price:
+            price = total_price * float(item.get("pieceWeight") or 0)
+        if price <= 0:
+            logger.debug(f"Skipping Coop product '{name}': no offer price")
+            return None
+
+        original_price = max(amount(item.get("piecePriceData")) or amount(item.get("salesPriceData")), price)
+
+        brand = (item.get("manufacturerName") or "").replace("®", "").strip().rstrip(".")
+        full_name = f"{name}, {brand}" if brand and brand.lower() not in name.lower() else name
+
+        # Coop's own images are large TIFF files; ask their image service for a
+        # small version in a format that browsers can show.
+        image_url = re.sub(r"^(http:)?//", "https://", item.get("imageUrl") or "") or None
+        if image_url:
+            image_url = image_url.replace("/image/upload/", f"/image/upload/{self.IMAGE_FORMAT}/", 1)
+
+        # Coop finds the product by the number at the end; the text is only for looks
+        ean = item.get("ean")
+        slug = re.sub(r"[^a-z0-9]+", "-", name.lower().translate(str.maketrans("åäöé", "aaoe"))).strip("-")
+
+        product = {
+            "name": full_name,
+            "price": round(price, 2),
+            "original_price": round(original_price, 2),
+            "savings": round(original_price - price, 2),
+            "unit": "st",
+            "category": shared_guess_category(full_name),
+            "image_url": image_url,
+            "product_url": f"{self.base_url}/handla/varor/{slug or 'vara'}-{ean}" if ean else None,
+            "weight_grams": parse_weight(item.get("packageSizeInformation") or "") or parse_weight(name),
+            "scraped_at": datetime.now(timezone.utc),
+        }
+        if quantity > 1:
+            product["is_multi_buy"] = True
+            product["multi_buy_quantity"] = quantity
+            product["multi_buy_total_price"] = round(total_price, 2)
+        return product
+
+    async def _scrape_ehandel_browser(self, postal_code: Optional[str] = None) -> List[Dict]:
+        """
+        Fallback: scrape e-commerce offers from the web page with Playwright.
 
         Flow:
         1. Navigate to offers page
@@ -640,7 +847,7 @@ class CoopStore(StorePlugin):
 
                     # Scroll to load all products on this page
                     await self._scroll_to_load_all(page)
-                    total_cards += len(await page.query_selector_all('article'))
+                    total_cards += len(await page.query_selector_all(self.PRODUCT_CARD))
 
                     # Extract products from this page (including variants)
                     page_products, page_base, page_variants = await self._extract_ehandel_products_with_variants(page)
@@ -707,8 +914,8 @@ class CoopStore(StorePlugin):
         products = []
 
         try:
-            articles = await page.query_selector_all('article')
-            logger.debug(f"Found {len(articles)} articles on e-commerce page")
+            articles = await page.query_selector_all(self.PRODUCT_CARD)
+            logger.debug(f"Found {len(articles)} product cards on e-commerce page")
 
             # Phase 1: Extract single products (no DOM interaction needed)
             # Also collect indices of variant articles for phase 2
@@ -751,7 +958,7 @@ class CoopStore(StorePlugin):
             for variant_pos, idx in enumerate(variant_indices, 1):
                 try:
                     # Re-query all articles to get fresh DOM references
-                    fresh_articles = await page.query_selector_all('article')
+                    fresh_articles = await page.query_selector_all(self.PRODUCT_CARD)
                     if idx >= len(fresh_articles):
                         continue
 
@@ -882,15 +1089,13 @@ class CoopStore(StorePlugin):
             # Coop variant cards often render a fraction of a second after the dialog
             # itself appears, so wait for the card list before querying it.
             try:
-                await dialog.wait_for_selector('li article, article.ohKiwh8z, article', timeout=2500)
+                await dialog.wait_for_selector(self.PRODUCT_CARD, timeout=2500)
                 await asyncio.sleep(0.3)
             except Exception:
                 logger.debug("Dialog opened but variant articles did not appear in time")
 
             # Find product articles in the modal
-            modal_articles = await dialog.query_selector_all('li article')
-            if not modal_articles:
-                modal_articles = await dialog.query_selector_all('article.ohKiwh8z, article')
+            modal_articles = await dialog.query_selector_all(self.PRODUCT_CARD)
 
             logger.debug(f"Found {len(modal_articles)} variants in e-commerce modal")
 
@@ -1061,8 +1266,24 @@ class CoopStore(StorePlugin):
         try:
             logger.info("Setting configured postal code")
 
-            # Look for postal code input
-            # Coop typically shows a popup asking for postal code
+            # Since Dec 2026 the page starts with a default area (Stockholm) and the
+            # postal code field only opens from the "Ändra" (change) button.
+            try:
+                # The cookie banner covers the page and would catch the click
+                await page.evaluate('document.getElementById("cmpwrapper")?.remove()')
+                await page.click('button:has-text("Ändra")', timeout=3000)
+                field = await page.wait_for_selector('[role="dialog"] input', timeout=3000)
+                await field.type(postal_code, delay=50)
+                await page.keyboard.press('Enter')
+                # The offers reload once Coop has found the area
+                await page.wait_for_selector('[role="dialog"] :text("Hemleverans")', timeout=8000)
+                await page.keyboard.press('Escape')
+                await asyncio.sleep(1)
+                return
+            except Exception as e:
+                logger.debug(f"Could not set postal code from the change button: {e}")
+
+            # Older layout: a popup that asks for the postal code
             postal_selectors = [
                 'input[placeholder*="postnummer"]',
                 'input[placeholder*="Postnummer"]',
@@ -1152,7 +1373,7 @@ class CoopStore(StorePlugin):
             await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
             await asyncio.sleep(0.5)
 
-            current_count = len(await page.query_selector_all('[class*="product"], [data-product], article'))
+            current_count = len(await page.query_selector_all(self.PRODUCT_CARD))
             logger.debug(f"Scroll {scroll + 1}: Found {current_count} products")
 
             if current_count == previous_count:
@@ -2194,6 +2415,11 @@ class CoopStore(StorePlugin):
     SEARCH_API_URL = "https://external.api.coop.se/personalization/search/products"
     SEARCH_API_KEY = "3becf0ce306f41a1ae94077c16798187"
     SEARCH_API_STORE = "251300"
+    DELIVERY_STORE_API_URL = "https://external.api.coop.se/ecommerce/coop/coopstore"
+    OFFERS_PAGE_SIZE = 200
+    OFFERS_MAX = 5000  # safety limit only
+    OFFER_REQUEST_DELAY_SECONDS = 0.15  # be gentle to Coop's API
+    IMAGE_FORMAT = "f_auto,q_auto,c_lpad,g_center,h_370,w_370"
     SEARCH_BATCH_SIZE = 3  # Keep physical Coop enrichment gentle on Coop's API
     SEARCH_BATCH_DELAY_SECONDS = 1.25
     SEARCH_API_MAX_RETRIES = 3
@@ -2526,10 +2752,6 @@ class CoopStore(StorePlugin):
             "device": "desktop",
             "direct": "false",
         }
-        headers = {
-            "ocp-apim-subscription-key": self.SEARCH_API_KEY,
-            "Content-Type": "application/json",
-        }
         body = {
             "query": query,
             "resultsOptions": {
@@ -2542,9 +2764,18 @@ class CoopStore(StorePlugin):
             "customData": {"searchABTest": True, "consent": False},
         }
 
+        results = await self._post_search_api(client, self.SEARCH_API_URL, params=params, body=body)
+        return results.get("items", [])
+
+    async def _post_search_api(self, client: httpx.AsyncClient, url: str, *, params: Dict, body: Dict) -> Dict:
+        """Send a request to Coop's search API, with new attempts if it is overloaded."""
+        headers = {
+            "ocp-apim-subscription-key": self.SEARCH_API_KEY,
+            "Content-Type": "application/json",
+        }
         for attempt in range(1, self.SEARCH_API_MAX_RETRIES + 1):
             resp = await client.post(
-                self.SEARCH_API_URL,
+                url,
                 params=params,
                 headers=headers,
                 json=body,
@@ -2555,7 +2786,7 @@ class CoopStore(StorePlugin):
                 if attempt < self.SEARCH_API_MAX_RETRIES:
                     delay = self.SEARCH_API_RETRY_BACKOFF_SECONDS * attempt
                     logger.debug(
-                        f"Coop search API retry for '{query}' "
+                        "Coop search API retry "
                         f"(status={resp.status_code}, attempt={attempt}/{self.SEARCH_API_MAX_RETRIES}, "
                         f"sleep={delay:.2f}s)"
                     )
@@ -2563,10 +2794,9 @@ class CoopStore(StorePlugin):
                     continue
 
             resp.raise_for_status()
-            data = resp.json()
-            return data.get("results", {}).get("items", [])
+            return resp.json().get("results") or {}
 
-        return []
+        return {}
 
     def _generate_search_variants(self, product_name: str) -> List[str]:
         """

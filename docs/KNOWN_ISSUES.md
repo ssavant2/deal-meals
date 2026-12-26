@@ -9,10 +9,16 @@ Physical store offers on Coop don't have clickable product links in their HTML.
 E-commerce product URLs (via EAN) don't resolve either ("Kategorin kunde inte hittas").
 Physical store offers will show without link buttons in the recipe popup.
 
-### Offer scraping: No API for offers
-Coop has no public REST API for offers. Both e-commerce and physical stores use Playwright
-(headless browser) for offer extraction. Price enrichment for physical stores uses
-Coop's product search API (httpx) which is fast (~5-10s for all products).
+### Offer scraping: undocumented APIs
+Coop has no public, documented API for offers. The app uses the same APIs as
+coop.se, which can change without notice. E-commerce offers fall back to reading
+the web page in a browser if the API stops working. Physical stores have no
+fallback.
+
+### Physical stores: slow price lookup
+Ordinary prices for physical stores are looked up one product at a time in
+Coop's product search, with pauses to avoid overloading it. A large store can
+take several minutes. E-commerce offers already include ordinary prices.
 
 
 ## Matching
