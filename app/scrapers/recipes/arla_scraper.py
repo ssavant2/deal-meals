@@ -56,6 +56,7 @@ sys.path.insert(0, app_dir)
 
 from database import get_db_session
 from scrapers.recipes._common import (
+    JSON_LD_SCRIPT_PATTERN,
     _is_type, RecipeScrapeResult, incremental_attempt_limit,
     make_recipe_scrape_result, parse_iso8601_duration, recipe_target_reached,
     split_serving_lists, StreamingRecipeSaver, finish_streaming_recipe_scrape
@@ -77,6 +78,9 @@ SOURCE_URL = "https://www.arla.se/recept/"
 MAX_RECIPES = 1000  # Default limit (sitemap has ~6,900 total)
 REQUEST_DELAY = 5.0  # Base delay between requests
 MAX_DELAY = 10.0  # Max delay after rate limiting
+# Arla answers 403/429 when it wants us to stop. Waiting does not lift the block
+# within the same run, so after this many blocked pages in a row we stop asking.
+MAX_CONSECUTIVE_BLOCKS = 2
 MAX_RETRIES = 1  # Retry each 404 URL once (Arla returns 404 for rate limits)
 CONCURRENT_REQUESTS = 5  # Parallel requests
 MIN_INGREDIENTS = 3  # Skip recipes with fewer ingredients
@@ -84,6 +88,7 @@ RANDOM_SEED = 42  # Fixed seed for deterministic shuffle (same as Coop)
 
 # Sentinel: scrape_recipe returns this for 404 (likely rate-limited, should retry)
 _RETRY = "_RETRY"
+_BLOCKED = "_BLOCKED"
 
 # Arla's recipe sitemap (single XML file with all recipe URLs)
 SITEMAP_URL = (
@@ -241,6 +246,7 @@ class ArlaScraper:
         }
         self._progress_callback = None
         self._cancel_flag = False
+        self._blocked_by_site = False
         self._discovery_recorded_non_recipe = 0
 
     def set_progress_callback(self, callback):
@@ -313,8 +319,9 @@ class ArlaScraper:
         """Scrape a single recipe page.
 
         Returns:
-            Recipe dict on success, _RETRY for 404 (likely rate limit),
-            or None for other failures.
+            Recipe dict on success, _RETRY for 404 (likely rate limit) and
+            timeouts, _BLOCKED when the site refuses the request, or None
+            when the page was read but is not a usable recipe.
         """
         try:
             response = await client.get(url, follow_redirects=True)
@@ -323,9 +330,9 @@ class ArlaScraper:
                 logger.debug(f"   HTTP 404 (rate limit?): {url}")
                 return _RETRY
 
-            if response.status_code == 403:
-                logger.debug(f"   HTTP 403: {url}")
-                return None
+            if response.status_code in (403, 429):
+                logger.debug(f"   HTTP {response.status_code} (blocked): {url}")
+                return _BLOCKED
 
             response.raise_for_status()
 
@@ -338,14 +345,14 @@ class ArlaScraper:
 
         except httpx.TimeoutException:
             logger.warning(f"   Timeout: {url}")
-            return None
+            return _RETRY
         except Exception as e:
             logger.debug(f"   Error scraping {url}: {e}")
             return None
 
     def _extract_json_ld(self, html: str, url: str) -> Optional[Dict]:
         """Extract recipe data from JSON-LD schema."""
-        pattern = r'<script[^>]*type="application/ld\+json"[^>]*>(.*?)</script>'
+        pattern = JSON_LD_SCRIPT_PATTERN
         matches = re.findall(pattern, html, re.DOTALL | re.IGNORECASE)
 
         for match in matches:
@@ -473,6 +480,8 @@ class ArlaScraper:
         current_delay = REQUEST_DELAY
         retried = 0
         self._discovery_recorded_non_recipe = 0
+        self._blocked_by_site = False
+        consecutive_blocks = 0
 
         # Queue entries: (url, retry_count)
         queue = deque((url, 0) for url in urls)
@@ -489,7 +498,21 @@ class ArlaScraper:
             url, retry_count = queue.popleft()
             result = await self.scrape_recipe(client, url)
 
-            if result == _RETRY:
+            if result != _BLOCKED:
+                consecutive_blocks = 0
+
+            if result == _BLOCKED:
+                # Says nothing about the page itself, so it is not remembered as
+                # a non-recipe. It will be tried again in a later run.
+                consecutive_blocks += 1
+                if consecutive_blocks >= MAX_CONSECUTIVE_BLOCKS:
+                    self._blocked_by_site = True
+                    logger.warning(
+                        f"   Arla refused {consecutive_blocks} requests in a row, "
+                        "stopping this run"
+                    )
+                    queue.clear()
+            elif result == _RETRY:
                 if retry_count < MAX_RETRIES:
                     # Rate limited: increase delay, re-queue at end
                     current_delay = min(current_delay + 1.0, MAX_DELAY)
@@ -677,6 +700,18 @@ class ArlaScraper:
 
             found_count = stream_saver.seen_count if stream_saver else len(recipes)
             logger.info(f"Scraped {found_count} recipes")
+
+            # A full fetch ends by deleting recipes it did not see. When the site
+            # stopped us halfway that would wipe good recipes, so report a failure
+            # and keep what is already saved.
+            if self._blocked_by_site and (force_all or not found_count):
+                return make_recipe_scrape_result(
+                    [],
+                    force_all=force_all,
+                    max_recipes=max_recipes,
+                    failed=True,
+                    reason="source_rate_limited",
+                )
             if record_discovery:
                 logger.info(f"   URL discovery: recorded_non_recipe={self._discovery_recorded_non_recipe}")
             return make_recipe_scrape_result(

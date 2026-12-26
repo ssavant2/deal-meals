@@ -367,6 +367,13 @@ def unescape_html(text: str) -> str:
     return html.unescape(text)
 
 
+# Script tags with schema.org data. Some sites (Arla) write the plus sign in
+# "application/ld+json" as an HTML code.
+JSON_LD_SCRIPT_PATTERN = (
+    r'<script[^>]*type="application/ld(?:\+|&#x2B;|&#43;)json"[^>]*>(.*?)</script>'
+)
+
+
 def _is_type(data: Dict, type_name: str) -> bool:
     """Check if a JSON-LD object has the given @type (handles both string and list)."""
     t = data.get('@type')
@@ -478,7 +485,7 @@ def extract_json_ld_recipe(html_content: str) -> Optional[Dict]:
         The raw Recipe dict from JSON-LD, or None if not found.
     """
     json_ld_matches = re.findall(
-        r'<script[^>]*type="application/ld\+json"[^>]*>(.*?)</script>',
+        JSON_LD_SCRIPT_PATTERN,
         html_content,
         re.DOTALL
     )
@@ -669,8 +676,13 @@ class StreamingRecipeSaver:
         if not self.pending:
             return
 
+        # Several workers can add recipes while a batch is being saved. Take the
+        # batch out of the queue first, so that no recipe is saved twice, counted
+        # twice, or thrown away together with the batch.
+        batch, self.pending = self.pending, []
+
         result = make_recipe_scrape_result(
-            self.pending,
+            batch,
             force_all=self.overwrite,
             max_recipes=self.max_recipes,
         )
@@ -683,10 +695,9 @@ class StreamingRecipeSaver:
         )
         self._add_stats(stats)
         logger.info(
-            f"Saved {self.source_name} batch: {len(self.pending)} recipes "
+            f"Saved {self.source_name} batch: {len(batch)} recipes "
             f"(created={stats.get('created', 0)}, updated={stats.get('updated', 0)})"
         )
-        self.pending.clear()
         release_recipe_batch_memory()
 
     async def finish(

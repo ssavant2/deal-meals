@@ -21,6 +21,21 @@ Coop's product search, with pauses to avoid overloading it. A large store can
 take several minutes. E-commerce offers already include ordinary prices.
 
 
+## Willys and Hemköp
+
+### E-commerce: long fetches
+A promotion can cover many varieties of a product, and most of them are hidden
+behind the promotion. The app looks them up one promotion at a time, with pauses.
+Willys takes a few minutes and Hemköp around seven. Physical stores only publish
+one row per promotion, so varieties cannot be listed there.
+
+## Arla
+
+### Only a few new recipes per run
+Arla.se blocks automated reading after a couple of pages. The app stops when that
+happens, keeps the recipes it already has and continues with other pages in the
+next run. A full fetch that is stopped is reported as failed and deletes nothing.
+
 ## Matching
 
 ### Compound ingredient alternatives ("eller")

@@ -42,6 +42,7 @@ CHECKS = [
     "run_recipe_source_profile_checks.py",
     "run_scraper_p0_checks.py",
     "run_scraper_history_checks.py",
+    "run_recipe_saving_checks.py",
     "run_mathem_store_ssr_checks.py",
     "run_coop_store_api_checks.py",
     "run_axfood_variant_checks.py",

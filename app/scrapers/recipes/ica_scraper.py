@@ -65,6 +65,7 @@ sys.path.insert(0, app_dir)
 
 from database import get_db_session
 from scrapers.recipes._common import (
+    JSON_LD_SCRIPT_PATTERN,
     _is_type, RecipeScrapeResult, incremental_attempt_limit,
     make_recipe_scrape_result, parse_iso8601_duration, recipe_target_reached,
     split_serving_lists, StreamingRecipeSaver, finish_streaming_recipe_scrape
@@ -223,7 +224,7 @@ class IcaScraper:
     def _extract_json_ld(self, html: str, url: str) -> Optional[Dict]:
         """Extract recipe data from JSON-LD schema."""
         # Find JSON-LD script tags
-        pattern = r'<script[^>]*type="application/ld\+json"[^>]*>(.*?)</script>'
+        pattern = JSON_LD_SCRIPT_PATTERN
         matches = re.findall(pattern, html, re.DOTALL | re.IGNORECASE)
 
         for match in matches:

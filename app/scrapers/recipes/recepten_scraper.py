@@ -67,6 +67,7 @@ sys.path.insert(0, app_dir)
 from database import get_db_session
 from models import FoundRecipe
 from scrapers.recipes._common import (
+    JSON_LD_SCRIPT_PATTERN,
     _is_type, RecipeScrapeResult, incremental_attempt_limit,
     make_recipe_scrape_result, parse_iso8601_duration, recipe_target_reached,
     StreamingRecipeSaver, finish_streaming_recipe_scrape
@@ -306,7 +307,7 @@ class ReceptenScraper:
 
             # Find JSON-LD script(s)
             json_ld_matches = re.findall(
-                r'<script[^>]*type="application/ld\+json"[^>]*>(.*?)</script>',
+                JSON_LD_SCRIPT_PATTERN,
                 html,
                 re.DOTALL
             )

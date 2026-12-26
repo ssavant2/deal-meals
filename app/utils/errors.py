@@ -57,7 +57,7 @@ def friendly_error(e: Exception) -> str:
         return 'error.database'
 
     # Rate limiting
-    if any(x in error_str for x in ['rate limit', '429', 'too many']):
+    if any(x in error_str for x in ['rate limit', 'rate_limit', '429', 'too many']):
         return 'error.rate_limited'
 
     # Scraper quality gates

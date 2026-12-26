@@ -39,6 +39,11 @@ CREATE_RECIPE_OFFER_CANDIDATES_ID = "20260507_create_recipe_offer_candidates"
 ADD_CANDIDATE_JOIN_TERM_INDEXES_ID = "20260507_add_candidate_join_term_indexes"
 ADD_SCRAPER_RUN_HISTORY_SCHEDULED_MODE_ID = "20260514_add_scraper_run_history_scheduled_mode"
 ADD_SCRAPER_RUN_HISTORY_HEALTH_COLUMNS_ID = "20260521_add_scraper_run_history_health_columns"
+FORGET_ARLA_PARSE_ERRORS_ID = "20261226_forget_arla_parse_errors"
+FORGET_ARLA_PARSE_ERRORS_SQL = """
+DELETE FROM recipe_url_discovery_cache
+WHERE source_name = 'Arla.se' AND reason = 'parse_error'
+"""
 ALLOW_MANUAL_SCRAPER_RUN_HISTORY_MODE_ID = "20260605_allow_manual_scraper_run_history_mode"
 MIGRATION_TABLE = "deal_meals_schema_migrations"
 
@@ -1047,6 +1052,40 @@ def _run_allow_manual_scraper_run_history_mode(
         )
 
 
+def _run_forget_arla_parse_errors(
+    engine_info: _MigrationEngine,
+    release_version: str,
+) -> None:
+    """Forget Arla pages that were wrongly remembered as "not a recipe".
+
+    Arla changed how its pages are written, so earlier versions could not read
+    any recipe there and remembered every page as a non-recipe. Those pages
+    would otherwise be skipped for at least 30 days. Real non-recipe pages are
+    simply remembered again at the next fetch.
+    """
+    # Only removes rows, so there is nothing to warn about without admin access
+    if not engine_info.can_run_ddl:
+        return
+
+    with engine_info.engine.begin() as conn:
+        _ensure_migration_table(conn)
+        if _is_migration_recorded(conn, FORGET_ARLA_PARSE_ERRORS_ID):
+            return
+
+        removed = conn.execute(text(FORGET_ARLA_PARSE_ERRORS_SQL)).rowcount
+        logger.info(
+            "Startup migration {} removed {} remembered Arla pages",
+            FORGET_ARLA_PARSE_ERRORS_ID,
+            removed,
+        )
+        _record_migration(
+            conn,
+            FORGET_ARLA_PARSE_ERRORS_ID,
+            release_version,
+            {"removed_rows": removed},
+        )
+
+
 def run_startup_migrations(release_version: str) -> bool:
     """Run one-off migrations that are safe during app startup.
 
@@ -1074,6 +1113,7 @@ def run_startup_migrations(release_version: str) -> bool:
         _run_add_scraper_run_history_scheduled_mode(engine_info, release_version)
         _run_add_scraper_run_history_health_columns(engine_info, release_version)
         _run_allow_manual_scraper_run_history_mode(engine_info, release_version)
+        _run_forget_arla_parse_errors(engine_info, release_version)
     except SQLAlchemyError as e:
         logger.warning(f"Startup migrations skipped after database error: {e}")
         return False
