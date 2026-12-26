@@ -70,7 +70,7 @@ from scrapers.recipes._common import (
     JSON_LD_SCRIPT_PATTERN,
     _is_type, RecipeScrapeResult, incremental_attempt_limit,
     make_recipe_scrape_result, parse_iso8601_duration, recipe_target_reached,
-    StreamingRecipeSaver, finish_streaming_recipe_scrape
+    StreamingRecipeSaver, finish_streaming_recipe_scrape, recipe_page_hooks
 )
 from scrapers.recipes.url_discovery_cache import (
     record_non_recipe_url,
@@ -130,7 +130,11 @@ class ReceptenScraper:
 
     # ========== SITEMAP DISCOVERY ==========
 
-    async def discover_sitemap_urls(self, client: httpx.AsyncClient) -> List[str]:
+    async def discover_sitemap_urls(
+        self,
+        client: httpx.AsyncClient,
+        stream_saver: Optional[StreamingRecipeSaver] = None,
+    ) -> List[str]:
         """
         Dynamically discover recipe sitemap URLs from robots.txt.
 
@@ -160,6 +164,8 @@ class ReceptenScraper:
 
         except Exception as e:
             logger.warning(f"   Error fetching robots.txt: {e}")
+            if stream_saver:
+                stream_saver.mark_incomplete("a recipe list could not be fetched")
             return self._get_fallback_sitemaps()
 
         # Step 2: Fetch sitemap index
@@ -202,6 +208,8 @@ class ReceptenScraper:
 
         except Exception as e:
             logger.warning(f"   Error parsing sitemap index: {e}")
+            if stream_saver:
+                stream_saver.mark_incomplete("a recipe list could not be fetched")
             return self._get_fallback_sitemaps()
 
     def _get_fallback_sitemaps(self) -> List[str]:
@@ -211,7 +219,10 @@ class ReceptenScraper:
 
     # ========== URL COLLECTION ==========
 
-    async def get_recipe_urls_from_sitemap(self) -> List[Tuple[str, Optional[str]]]:
+    async def get_recipe_urls_from_sitemap(
+        self,
+        stream_saver: Optional[StreamingRecipeSaver] = None,
+    ) -> List[Tuple[str, Optional[str]]]:
         """
         Fetch all recipe URLs from sitemaps.
 
@@ -223,7 +234,7 @@ class ReceptenScraper:
         all_recipes = []
 
         async with httpx.AsyncClient(headers=self.headers, timeout=30, event_hooks={"request": [ssrf_safe_event_hook]}) as client:
-            sitemap_urls = await self.discover_sitemap_urls(client)
+            sitemap_urls = await self.discover_sitemap_urls(client, stream_saver)
 
             for sitemap_url in sitemap_urls:
                 try:
@@ -269,6 +280,8 @@ class ReceptenScraper:
 
                 except Exception as e:
                     logger.warning(f"   Error fetching {sitemap_url}: {e}")
+                    if stream_saver:
+                        stream_saver.mark_incomplete("a recipe list could not be fetched")
 
         logger.success(f"✅ Total recipe URLs: {len(all_recipes)}")
         return all_recipes
@@ -441,7 +454,7 @@ class ReceptenScraper:
                 await self._report_activity()
                 return result
 
-        async with httpx.AsyncClient(headers=self.headers, timeout=30, event_hooks={"request": [ssrf_safe_event_hook]}) as client:
+        async with httpx.AsyncClient(headers=self.headers, timeout=30, event_hooks=recipe_page_hooks(stream_saver)) as client:
             total = len(urls)
             batch_size = 10
 
@@ -492,7 +505,7 @@ class ReceptenScraper:
                             record_non_recipe_url,
                             source_name=DB_SOURCE_NAME,
                             url=url,
-                            reason="parse_error",
+                            reason=stream_saver.miss_reason(url),
                         )
                         self._discovery_recorded_non_recipe += 1
 
@@ -535,7 +548,7 @@ class ReceptenScraper:
         logger.info("🚀 Starting Recepten.se scrape (fast mode)...")
 
         # Get all URLs from sitemap
-        all_urls = await self.get_recipe_urls_from_sitemap()
+        all_urls = await self.get_recipe_urls_from_sitemap(stream_saver)
 
         if not all_urls:
             logger.warning("⚠️  No recipe URLs found in sitemap!")

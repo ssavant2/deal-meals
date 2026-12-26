@@ -741,6 +741,7 @@ UI = {
     'recipes.full_empty_kept': '0 recipes were found. Existing recipes were kept.',
     'recipes.no_saveable_recipes_found': 'No new saveable recipes were found.',
     'recipes.no_recipes_found': 'No recipes were found.',
+    'recipes.full_partial_kept': 'Some recipes could not be fetched. The fetched ones were saved and no old recipes were removed.',
     'recipes.partial_result': 'The run returned a partial result. Check the logs if the count looks unexpected.',
     'recipes.fetch_failed': 'Recipes could not be fetched.',
     'recipes.quality_gate_blocked': 'The fetch was stopped because the source returned unusually few recipes. Existing recipes were kept.',

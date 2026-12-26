@@ -217,12 +217,19 @@ class MyRecipesScraper:
                 )
             db.commit()
 
-    def _get_existing_recipe_urls(self) -> dict:
-        """Get all existing recipe URLs from DB (any source). Returns {url: name}."""
+    def _get_existing_recipe_urls(self, *, include_own: bool = True) -> dict:
+        """Get existing recipe URLs from DB. Returns {url: name}.
+
+        With include_own=False, recipes saved by this scraper are left out, so
+        that a full fetch reads them again.
+        """
         from sqlalchemy import text
         with get_db_session() as db:
-            result = db.execute(text("SELECT url, name FROM found_recipes"))
-            return {row[0]: row[1] for row in result}
+            result = db.execute(text("SELECT url, name, source_name FROM found_recipes"))
+            return {
+                row[0]: row[1] for row in result
+                if include_own or row[2] != DB_SOURCE_NAME
+            }
 
     def _reset_all_statuses(self):
         """Reset all URLs to pending (for full mode)."""
@@ -600,7 +607,7 @@ class MyRecipesScraper:
         ) as client:
 
             # Pre-load existing recipe URLs to skip duplicates
-            existing_recipe_urls = self._get_existing_recipe_urls()
+            existing_recipe_urls = self._get_existing_recipe_urls(include_own=not force_all)
 
             for url_entry in urls_to_scrape:
                 if self._cancel_flag:
@@ -672,6 +679,9 @@ class MyRecipesScraper:
             overwrite=overwrite,
             max_recipes=max_recipes,
         )
+        # These are links the user has added. A recipe goes away when the user
+        # removes its link, never because a page could not be read.
+        saver.delete_unseen = False
         result = await self.scrape_all_recipes(
             max_recipes=max_recipes,
             force_all=overwrite,

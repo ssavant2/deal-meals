@@ -2439,6 +2439,8 @@ async def _run_scraper_task(scraper_id: str, mode: str):
                 return "recipes.no_saveable_recipes_found"
             if scrape_result.status == "success_empty":
                 return "recipes.no_recipes_found"
+            if scrape_result.reason == "incomplete_full_fetch":
+                return "recipes.full_partial_kept"
             if scrape_result.status == "partial":
                 return "recipes.partial_result"
             return scrape_result.message_key

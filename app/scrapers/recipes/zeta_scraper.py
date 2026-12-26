@@ -62,7 +62,7 @@ from scrapers.recipes._common import (
     _is_type, RecipeScrapeResult, incremental_attempt_limit,
     make_recipe_scrape_result, parse_iso8601_duration, recipe_target_reached,
     save_recipes_to_database, StreamingRecipeSaver, unescape_html,
-    quality_gate_blocked_streaming_stats
+    quality_gate_blocked_streaming_stats, recipe_page_hooks
 )
 from scrapers.recipes.url_discovery_cache import (
     record_non_recipe_url,
@@ -288,7 +288,11 @@ class ZetaScraper:
             except Exception:
                 pass
 
-    async def discover_sitemap_urls(self, client: httpx.AsyncClient) -> List[str]:
+    async def discover_sitemap_urls(
+        self,
+        client: httpx.AsyncClient,
+        stream_saver: Optional[StreamingRecipeSaver] = None,
+    ) -> List[str]:
         """
         Dynamically discover recipe sitemap URLs from robots.txt.
 
@@ -318,6 +322,8 @@ class ZetaScraper:
 
         except Exception as e:
             logger.warning(f"Error fetching robots.txt: {e}")
+            if stream_saver:
+                stream_saver.mark_incomplete("a recipe list could not be fetched")
             return self._get_fallback_sitemaps()
 
         # Step 2: Fetch sitemap index
@@ -368,6 +374,8 @@ class ZetaScraper:
 
         except Exception as e:
             logger.warning(f"Error parsing sitemap index: {e}")
+            if stream_saver:
+                stream_saver.mark_incomplete("a recipe list could not be fetched")
             return self._get_fallback_sitemaps()
 
     def _get_fallback_sitemaps(self) -> List[str]:
@@ -378,7 +386,10 @@ class ZetaScraper:
             f"{self.base_url}/oa_recipe-sitemap2.xml",
         ]
 
-    async def get_recipe_urls_from_sitemap(self) -> List[Tuple[str, Optional[str]]]:
+    async def get_recipe_urls_from_sitemap(
+        self,
+        stream_saver: Optional[StreamingRecipeSaver] = None,
+    ) -> List[Tuple[str, Optional[str]]]:
         """
         Fetch all recipe URLs from sitemaps.
 
@@ -391,7 +402,7 @@ class ZetaScraper:
 
         async with httpx.AsyncClient(headers=self.headers, timeout=30, event_hooks={"request": [ssrf_safe_event_hook]}) as client:
             # Dynamically discover sitemaps
-            sitemap_urls = await self.discover_sitemap_urls(client)
+            sitemap_urls = await self.discover_sitemap_urls(client, stream_saver)
 
             for sitemap_url in sitemap_urls:
                 try:
@@ -437,6 +448,8 @@ class ZetaScraper:
 
                 except Exception as e:
                     logger.warning(f"   Error fetching {sitemap_url}: {e}")
+                    if stream_saver:
+                        stream_saver.mark_incomplete("a recipe list could not be fetched")
 
         logger.info(f"Total recipe URLs: {len(all_recipes)}")
         return all_recipes
@@ -596,9 +609,10 @@ class ZetaScraper:
         max_recipes: Optional[int] = None,
         force_all: bool = False,
         record_discovery: bool = False,
+        stream_saver: Optional[StreamingRecipeSaver] = None,
     ) -> List[str]:
         """Build the ordered URL list for either full or incremental mode."""
-        all_urls_with_dates = await self.get_recipe_urls_from_sitemap()
+        all_urls_with_dates = await self.get_recipe_urls_from_sitemap(stream_saver)
         all_urls_with_dates.sort(key=lambda x: x[1] or "1970-01-01", reverse=True)
         all_urls = [url for url, _ in all_urls_with_dates]
 
@@ -644,10 +658,17 @@ class ZetaScraper:
         logger.info("ZETA RECIPE SCRAPER (streaming save)")
         logger.info(f"{'='*60}\n")
 
+        saver = StreamingRecipeSaver(
+            DB_SOURCE_NAME,
+            batch_size=SAVE_BATCH_SIZE,
+            overwrite=overwrite,
+            max_recipes=max_recipes,
+        )
         urls_to_scrape = await self._get_urls_to_scrape(
             max_recipes=max_recipes,
             force_all=overwrite,
             record_discovery=not overwrite,
+            stream_saver=saver,
         )
 
         if not urls_to_scrape:
@@ -661,12 +682,6 @@ class ZetaScraper:
                 "discovery_method": "robots_sitemap_plus_fallback",
                 "parser_method": "json_ld_httpx",
             }
-            saver = StreamingRecipeSaver(
-                DB_SOURCE_NAME,
-                batch_size=SAVE_BATCH_SIZE,
-                overwrite=overwrite,
-                max_recipes=max_recipes,
-            )
             scrape_result = RecipeScrapeResult.success_empty(
                 reason=reason,
                 diagnostics=diagnostics,
@@ -688,12 +703,6 @@ class ZetaScraper:
             stats["scrape_reason"] = reason
             return stats
 
-        saver = StreamingRecipeSaver(
-            DB_SOURCE_NAME,
-            batch_size=SAVE_BATCH_SIZE,
-            overwrite=overwrite,
-            max_recipes=max_recipes,
-        )
         total = len(urls_to_scrape)
         self._discovery_recorded_non_recipe = 0
 
@@ -701,7 +710,7 @@ class ZetaScraper:
         async with httpx.AsyncClient(
             headers=self.headers,
             timeout=30,
-            event_hooks={"request": [ssrf_safe_event_hook]},
+            event_hooks=recipe_page_hooks(saver),
         ) as client:
             for i in range(0, total, SCRAPE_BATCH_SIZE):
                 if self._cancel_flag:
@@ -742,7 +751,7 @@ class ZetaScraper:
                             record_non_recipe_url,
                             source_name=DB_SOURCE_NAME,
                             url=url,
-                            reason="parse_error",
+                            reason=saver.miss_reason(url),
                         )
                         self._discovery_recorded_non_recipe += 1
 

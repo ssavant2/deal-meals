@@ -29,6 +29,14 @@ behind the promotion. The app looks them up one promotion at a time, with pauses
 Willys takes a few minutes and Hemköp eight to nine. Physical stores only publish
 one row per promotion, so varieties cannot be listed there.
 
+## Recipe sources
+
+### A full fetch may keep old recipes
+A full fetch replaces a source's recipes and removes the ones it no longer finds.
+If the site refuses requests, or many pages or a recipe list cannot be read, the
+app saves what it got and removes nothing. The page then says that some recipes
+could not be fetched. Run the full fetch again later to clear out old recipes.
+
 ## Arla
 
 ### Only a few new recipes per run

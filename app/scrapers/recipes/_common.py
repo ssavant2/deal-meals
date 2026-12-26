@@ -15,9 +15,12 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Optional, Dict, List, Any, Union, Set
 
+import httpx
 from sqlalchemy import bindparam, text
 from sqlalchemy.exc import IntegrityError
 from loguru import logger
+
+from utils.security import ssrf_safe_event_hook
 
 
 def _int_env(name: str, default: int, *, min_value: int = 1) -> int:
@@ -616,6 +619,110 @@ def release_recipe_batch_memory() -> None:
             pass
 
 
+def get_source_recipe_urls(source_name: str) -> Set[str]:
+    """Return the addresses of a source's saved recipes, except hidden ones."""
+    from database import get_db_session
+    from models import FoundRecipe
+
+    with get_db_session() as db:
+        rows = db.query(FoundRecipe.url).filter(
+            FoundRecipe.source_name == source_name,
+            (FoundRecipe.excluded == False) | (FoundRecipe.excluded.is_(None)),  # noqa: E712
+        ).all()
+    return {row[0] for row in rows if row[0]}
+
+
+# How the last request for a recipe page ended.
+PAGE_LOADED = "loaded"    # the site answered with a page
+PAGE_GONE = "gone"        # the site says the page no longer exists (404/410)
+PAGE_REFUSED = "refused"  # the site turned us away (401/403/429)
+PAGE_FAILED = "failed"    # timeout, lost connection or server error
+
+# Key on an httpx request that tells which recipe page the request belongs to.
+RECIPE_PAGE_EXTENSION = "recipe_page_url"
+
+# A full fetch removes nothing at all when at least this many pages failed AND
+# they are more than this share of the pages that were tried.
+MIN_FAILED_PAGES = 3
+MAX_FAILED_PAGE_SHARE = 0.10
+# The same, but for already saved recipes that could not be read again. A larger
+# share is accepted here, since recipes can disappear for good reasons.
+MIN_LOST_RECIPES = 5
+MAX_LOST_RECIPE_SHARE = 0.25
+
+
+def _page_key(url: str) -> str:
+    """Compare addresses the same way with and without a trailing slash."""
+    return str(url).strip().rstrip("/")
+
+
+class RecipePageLog:
+    """Remembers how every page request in one run ended.
+
+    A full fetch ends by deleting saved recipes that were not seen. Without this
+    log, a page that timed out looks exactly like a recipe that was removed.
+    """
+
+    def __init__(self) -> None:
+        self._result_by_page: Dict[str, str] = {}
+        # A page can redirect. Every address on the way points to the first one.
+        self._first_address: Dict[str, str] = {}
+
+    async def on_request(self, request: httpx.Request) -> None:
+        """Count the page as failed until an answer proves otherwise."""
+        page = _page_key(request.extensions.setdefault(RECIPE_PAGE_EXTENSION, str(request.url)))
+        self._first_address[_page_key(str(request.url))] = page
+        self._result_by_page[page] = PAGE_FAILED
+
+    async def on_response(self, response: httpx.Response) -> None:
+        """Note how the site answered. A redirect is settled by the next answer."""
+        if response.has_redirect_location:
+            return
+        status = response.status_code
+        if status in (404, 410):
+            result = PAGE_GONE
+        elif status in (401, 403, 429):
+            result = PAGE_REFUSED
+        elif status >= 400:
+            result = PAGE_FAILED
+        else:
+            result = PAGE_LOADED
+        page = _page_key(response.request.extensions[RECIPE_PAGE_EXTENSION])
+        self._result_by_page[page] = result
+
+    def note_failure(self, url: str) -> None:
+        """Record a failure that httpx did not see, such as a browser timeout."""
+        key = _page_key(url)
+        self._result_by_page[self._first_address.get(key, key)] = PAGE_FAILED
+
+    def result_of(self, url: str) -> Optional[str]:
+        """Return how the page request ended, or None if it was never tried."""
+        key = _page_key(url)
+        return self._result_by_page.get(self._first_address.get(key, key))
+
+    def count(self, *results: str) -> int:
+        """Count pages with any of the given results, or all pages."""
+        if not results:
+            return len(self._result_by_page)
+        return sum(1 for result in self._result_by_page.values() if result in results)
+
+
+def recipe_page_hooks(stream_saver: Optional["StreamingRecipeSaver"]) -> Dict[str, List[Any]]:
+    """Return httpx event hooks for a client that reads recipe pages.
+
+    Always blocks internal addresses. When recipes are being saved, it also logs
+    how each page request ended, so that a full fetch knows what it may delete.
+    """
+    if stream_saver is None:
+        return {"request": [ssrf_safe_event_hook]}
+    return {
+        # The log goes first, so that a request stopped by the address check is
+        # also counted as failed.
+        "request": [stream_saver.page_log.on_request, ssrf_safe_event_hook],
+        "response": [stream_saver.page_log.on_response],
+    }
+
+
 class StreamingRecipeSaver:
     """Save scraped recipes in small batches while keeping final-sync semantics."""
 
@@ -634,6 +741,12 @@ class StreamingRecipeSaver:
         self.pending: List[Dict] = []
         self.saved_urls: Set[str] = set()
         self.seen_count = 0
+        # How each page request ended, and whether something made the run
+        # incomplete. Both decide what a full fetch may delete at the end.
+        self.page_log = RecipePageLog()
+        self.incomplete_reason: Optional[str] = None
+        # False for sources where recipes are only removed by the user.
+        self.delete_unseen = True
         self.stats: Dict[str, Any] = {
             "cleared": 0,
             "created": 0,
@@ -656,6 +769,93 @@ class StreamingRecipeSaver:
             self.stats.setdefault(key, [])
             _extend_unique_id_list(self.stats[key], stats.get(key, []))
         self.stats["saved"] = self.stats.get("created", 0) + self.stats.get("updated", 0)
+
+    def mark_incomplete(self, reason: str) -> None:
+        """Note that the run missed recipes, so nothing old may be deleted."""
+        if self.incomplete_reason is None:
+            self.incomplete_reason = reason
+            logger.warning(f"{self.source_name}: the fetch is not complete ({reason})")
+
+    def miss_reason(self, url: str) -> str:
+        """Tell why a page gave no recipe, for the list of non-recipe pages.
+
+        A page that failed to load is tried again within days. A page that loaded
+        without a recipe is left alone for much longer.
+        """
+        if self.page_log.result_of(url) in (PAGE_REFUSED, PAGE_FAILED):
+            return "http_error"
+        return "parse_error"
+
+    def _reason_to_keep_everything(self, unseen: Set[str], seen_before: int) -> Optional[str]:
+        """Return why a full fetch is too incomplete to delete anything at all."""
+        if self.incomplete_reason:
+            return self.incomplete_reason
+
+        tried = self.page_log.count()
+        failed = self.page_log.count(PAGE_REFUSED, PAGE_FAILED)
+        if failed >= MIN_FAILED_PAGES and failed > tried * MAX_FAILED_PAGE_SHARE:
+            return f"{failed} of {tried} pages could not be fetched"
+
+        # Pages that load but suddenly contain no recipe: usually the site has
+        # been rebuilt, or shows an "are you a robot" page instead.
+        lost = sum(
+            1 for url in unseen
+            if self.page_log.result_of(url) in (PAGE_LOADED, PAGE_REFUSED, PAGE_FAILED)
+        )
+        known = lost + seen_before
+        if lost >= MIN_LOST_RECIPES and lost > known * MAX_LOST_RECIPE_SHARE:
+            return f"{lost} of {known} saved recipes could not be read again"
+        return None
+
+    async def _delete_unseen_recipes(self) -> None:
+        """Remove recipes the source no longer has, after a full fetch.
+
+        Recipes whose own page failed to load are always kept. When the run as a
+        whole looks incomplete, nothing is deleted.
+        """
+        existing = await asyncio.to_thread(get_source_recipe_urls, self.source_name)
+        unseen = existing - self.saved_urls
+        # Recipes that were saved before this run and were read again in it.
+        seen_before = max(
+            0,
+            len(existing) - len(unseen) - int(self.stats.get("created", 0) or 0),
+        )
+
+        reason = self._reason_to_keep_everything(unseen, seen_before)
+        if reason:
+            self.incomplete_reason = reason
+            logger.warning(
+                f"Full {self.source_name} scrape was not complete ({reason}); "
+                f"keeping all {len(unseen)} recipes that were not seen"
+            )
+            return
+
+        failed_pages = {
+            url for url in unseen
+            if self.page_log.result_of(url) in (PAGE_REFUSED, PAGE_FAILED)
+        }
+        if failed_pages:
+            logger.info(
+                f"Keeping {len(failed_pages)} {self.source_name} recipes "
+                "whose pages could not be fetched this time"
+            )
+
+        stale_result = await asyncio.to_thread(
+            delete_stale_source_recipes_with_ids,
+            self.source_name,
+            self.saved_urls | failed_pages,
+        )
+        stale_deleted = int(stale_result.get("deleted", 0) or 0)
+        self.stats["stale_deleted"] = stale_deleted
+        self.stats["cleared"] = self.stats.get("cleared", 0) + stale_deleted
+        _extend_unique_id_list(
+            self.stats["removed_recipe_ids"],
+            stale_result.get("removed_recipe_ids", []),
+        )
+        logger.info(
+            f"Deleted {stale_deleted} stale {self.source_name} recipes "
+            "after completed full scrape"
+        )
 
     async def add(self, recipe: Optional[Dict]) -> None:
         if not recipe:
@@ -718,22 +918,8 @@ class StreamingRecipeSaver:
         await self.flush()
 
         if self.overwrite and self.saved_urls:
-            stale_result = await asyncio.to_thread(
-                delete_stale_source_recipes_with_ids,
-                self.source_name,
-                self.saved_urls,
-            )
-            stale_deleted = int(stale_result.get("deleted", 0) or 0)
-            self.stats["stale_deleted"] = stale_deleted
-            self.stats["cleared"] = self.stats.get("cleared", 0) + stale_deleted
-            _extend_unique_id_list(
-                self.stats["removed_recipe_ids"],
-                stale_result.get("removed_recipe_ids", []),
-            )
-            logger.info(
-                f"Deleted {stale_deleted} stale {self.source_name} recipes "
-                "after completed full scrape"
-            )
+            if self.delete_unseen:
+                await self._delete_unseen_recipes()
         elif self.overwrite:
             logger.warning(
                 f"Full {self.source_name} scrape produced no saveable recipes; "
@@ -746,6 +932,15 @@ class StreamingRecipeSaver:
 
         self.stats["scrape_status"] = "success" if self.saved_urls else "success_empty"
         self.stats["scrape_reason"] = None if self.saved_urls else "empty_result"
+        if self.overwrite and self.saved_urls and self.incomplete_reason:
+            # Tells the user that the new recipes were saved but nothing removed.
+            self.stats["scrape_status"] = "partial"
+            self.stats["scrape_reason"] = "incomplete_full_fetch"
+        elif self.overwrite and not self.saved_urls:
+            refused = self.page_log.count(PAGE_REFUSED)
+            if refused >= MIN_FAILED_PAGES and refused * 2 > self.page_log.count():
+                self.stats["scrape_status"] = "failed"
+                self.stats["scrape_reason"] = "source_rate_limited"
         self.stats["saved"] = self.stats.get("created", 0) + self.stats.get("updated", 0)
         release_recipe_batch_memory()
         return self.stats

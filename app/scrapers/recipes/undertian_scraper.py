@@ -22,7 +22,6 @@ SITE STRUCTURE:
 
 import httpx
 from loguru import logger
-from utils.security import ssrf_safe_event_hook
 from typing import List, Dict, Optional, Tuple
 import asyncio
 import re
@@ -40,7 +39,7 @@ from database import get_db_session
 from scrapers.recipes._common import (
     RecipeScrapeResult, incremental_attempt_limit, make_recipe_scrape_result,
     recipe_target_reached, split_serving_lists, StreamingRecipeSaver,
-    finish_streaming_recipe_scrape
+    finish_streaming_recipe_scrape, recipe_page_hooks
 )
 from scrapers.recipes.url_discovery_cache import (
     record_non_recipe_url,
@@ -329,7 +328,7 @@ class UndertianScraper:
             headers=self.headers,
             timeout=30.0,
             follow_redirects=True,
-            event_hooks={"request": [ssrf_safe_event_hook]},
+            event_hooks=recipe_page_hooks(stream_saver),
         ) as client:
 
             # Get all URLs from sitemap
@@ -440,7 +439,7 @@ class UndertianScraper:
                         record_non_recipe_url,
                         source_name=DB_SOURCE_NAME,
                         url=url,
-                        reason="parse_error",
+                        reason=stream_saver.miss_reason(url),
                     )
                     self._discovery_recorded_non_recipe += 1
                 await self._report_activity()

@@ -63,7 +63,7 @@ from scrapers.recipes._common import (
     JSON_LD_SCRIPT_PATTERN,
     _is_type, RecipeScrapeResult, incremental_attempt_limit,
     make_recipe_scrape_result, parse_iso8601_duration, recipe_target_reached,
-    StreamingRecipeSaver, finish_streaming_recipe_scrape
+    StreamingRecipeSaver, finish_streaming_recipe_scrape, recipe_page_hooks
 )
 from scrapers.recipes.url_discovery_cache import (
     record_non_recipe_url,
@@ -350,7 +350,11 @@ class MathemScraper:
             await asyncio.sleep(delay)
         return last_response
 
-    async def discover_sitemap_urls(self, client: httpx.AsyncClient) -> List[str]:
+    async def discover_sitemap_urls(
+        self,
+        client: httpx.AsyncClient,
+        stream_saver: Optional[StreamingRecipeSaver] = None,
+    ) -> List[str]:
         """
         Dynamically discover recipe sitemap URLs from robots.txt.
 
@@ -378,6 +382,8 @@ class MathemScraper:
 
         except Exception as e:
             logger.warning(f"Error fetching robots.txt: {e}")
+            if stream_saver:
+                stream_saver.mark_incomplete("a recipe list could not be fetched")
             return self._get_fallback_sitemaps()
 
         discovered_sitemaps: List[str] = []
@@ -397,6 +403,8 @@ class MathemScraper:
                         discovered_sitemaps.append(loc.text.strip())
             except Exception as e:
                 logger.warning(f"Error parsing sitemap index {sitemap_url}: {e}")
+                if stream_saver:
+                    stream_saver.mark_incomplete("a recipe list could not be fetched")
 
         fallback_sitemaps = self._get_fallback_sitemaps()
         recipe_sitemaps = _unique_sorted_recipe_sitemaps(
@@ -417,7 +425,10 @@ class MathemScraper:
             for i in range(1, 7)
         ]
 
-    async def get_recipe_urls_from_sitemap(self) -> List[Tuple[str, str]]:
+    async def get_recipe_urls_from_sitemap(
+        self,
+        stream_saver: Optional[StreamingRecipeSaver] = None,
+    ) -> List[Tuple[str, str]]:
         """
         Fetch all recipe URLs from sitemaps.
 
@@ -435,7 +446,7 @@ class MathemScraper:
             event_hooks={"request": [ssrf_safe_event_hook]},
         ) as client:
             # Dynamically discover sitemaps
-            sitemap_urls = await self.discover_sitemap_urls(client)
+            sitemap_urls = await self.discover_sitemap_urls(client, stream_saver)
 
             for sitemap_url in sitemap_urls:
                 try:
@@ -469,6 +480,14 @@ class MathemScraper:
 
                 except Exception as e:
                     logger.warning(f"   Error fetching {sitemap_url}: {e}")
+                    # Some of the tried lists are guesses, so one that does not
+                    # exist (404) says nothing about the others.
+                    not_found = (
+                        isinstance(e, httpx.HTTPStatusError)
+                        and e.response.status_code == 404
+                    )
+                    if stream_saver and not not_found:
+                        stream_saver.mark_incomplete("a recipe list could not be fetched")
 
         logger.info(
             f"Total recipe URLs (excl. pre-made meals and {blocked_package_count} "
@@ -632,7 +651,7 @@ class MathemScraper:
             headers=self.headers,
             timeout=30,
             follow_redirects=True,
-            event_hooks={"request": [ssrf_safe_event_hook]}
+            event_hooks=recipe_page_hooks(stream_saver)
         ) as client:
             # Process in batches for progress logging
             batch_size = 10
@@ -687,7 +706,7 @@ class MathemScraper:
                             record_non_recipe_url,
                             source_name=DB_SOURCE_NAME,
                             url=url,
-                            reason="parse_error",
+                            reason=stream_saver.miss_reason(url),
                         )
                         self._discovery_recorded_non_recipe += 1
 
@@ -735,7 +754,7 @@ class MathemScraper:
         logger.info(f"{'='*60}\n")
 
         # Get all URLs from sitemap
-        all_urls_with_dates = await self.get_recipe_urls_from_sitemap()
+        all_urls_with_dates = await self.get_recipe_urls_from_sitemap(stream_saver)
         # Sort by lastmod descending (newest first) for incremental priority
         all_urls_with_dates.sort(key=lambda x: x[1] or "1970-01-01", reverse=True)
         all_urls = [url for url, _ in all_urls_with_dates]

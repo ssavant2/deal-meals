@@ -67,9 +67,9 @@ sys.path.insert(0, app_dir)
 from database import get_db_session
 from models import FoundRecipe
 from scrapers.recipes._common import (
-    RecipeScrapeResult, incremental_attempt_limit, make_recipe_scrape_result,
+    RECIPE_PAGE_EXTENSION, RecipeScrapeResult, incremental_attempt_limit, make_recipe_scrape_result,
     parse_iso8601_duration, recipe_target_reached, split_serving_lists,
-    StreamingRecipeSaver, finish_streaming_recipe_scrape
+    StreamingRecipeSaver, finish_streaming_recipe_scrape, recipe_page_hooks
 )
 from scrapers.recipes.url_discovery_cache import (
     record_non_recipe_url,
@@ -347,6 +347,8 @@ class CoopScraper:
             api_response = await client.get(
                 f"{api_base_url.rstrip('/')}/recipes/{recipe_external_id}",
                 params={"api-version": COOP_RECIPE_API_VERSION},
+                # A failed API call counts as a failure of the recipe page.
+                extensions={RECIPE_PAGE_EXTENSION: url},
             )
             if api_response.status_code >= 400:
                 self._mark_failure(url, "api_http_error", http_status=api_response.status_code)
@@ -389,7 +391,7 @@ class CoopScraper:
             headers=self.headers,
             timeout=30,
             follow_redirects=True,
-            event_hooks={"request": [ssrf_safe_event_hook]},
+            event_hooks=recipe_page_hooks(stream_saver),
         ) as client:
             batch_size = 12
             for i in range(0, len(urls), batch_size):
@@ -410,9 +412,11 @@ class CoopScraper:
                     return_exceptions=True,
                 )
 
-                for result in results:
+                for batch_url, result in zip(batch, results):
                     if isinstance(result, Exception):
                         logger.debug(f"Coop API-first task failed: {result}")
+                        # Let the browser try this page instead of dropping it.
+                        failed_urls.append(batch_url)
                         continue
 
                     url, recipe = result
@@ -695,7 +699,9 @@ class CoopScraper:
         ):
             self._target_reached = True
 
-        if self._target_reached or not api_failed_urls:
+        # A cancelled run must stop here. Going on with the browser would clear
+        # the cancel flag and make the run look finished.
+        if self._target_reached or self._cancel_flag or not api_failed_urls:
             found_count = stream_saver.seen_count if stream_saver else len(recipes)
             attempted_count = int(self._progress.get("current", 0) or 0)
             diagnostics.update({
@@ -805,6 +811,12 @@ class CoopScraper:
                                         )
 
                         await self._send_activity()
+                        if (
+                            not recipe
+                            and stream_saver
+                            and self._last_fail_reasons_by_url.get(url) in {"http_error", "timeout"}
+                        ):
+                            stream_saver.page_log.note_failure(url)
                         if not recipe and record_discovery:
                             reason = self._last_fail_reasons_by_url.pop(url, "parse_error")
                             http_status = self._last_fail_http_status_by_url.pop(url, None)
@@ -853,6 +865,8 @@ class CoopScraper:
                 for i, result in enumerate(results):
                     if isinstance(result, Exception):
                         logger.error(f"Worker {i} crashed: {result}")
+                        if stream_saver:
+                            stream_saver.mark_incomplete("the browser stopped before all pages were read")
             finally:
                 await browser.close()
 

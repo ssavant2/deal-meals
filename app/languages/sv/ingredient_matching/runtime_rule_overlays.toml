@@ -1030,8 +1030,8 @@ reason = "Lasagne sheets are a distinct pasta form, not macaroni."
 id = "runtime_pnb_tortillachips"
 status = "active"
 keyword = "tortillachips"
-blockers = ["sourcream", "sour cream", "bbq", "cheese", "chili", "jalapeno", "habanero"]
-reason = "Flavored tortilla chips are not plain tortilla chips."
+blockers = ["sourcream", "sour cream", "bbq", "cheese", "chili", "jalapeno", "habanero", "che", "ranch", "barbecue", "cheddar", "gräddfil", "dill", "gräslök", "tzatziki", "tryffel", "paprika", "vitlök", "rödlök", "onion", "vinäger", "vinegar", "grill", "peppar", "salsa", "guacamole", "lime"]
+reason = "Flavored tortilla chips are not plain tortilla chips.; Some shops cut the product name, so 'Tortilla Chips Che' means Cheese and must stay out like the other flavored ones.; Same flavors as those already kept away from plain potato chips, plus the usual tortilla chips ones."
 
 [[product_name_blockers]]
 id = "runtime_pnb_citrusfrukter"
@@ -2004,6 +2004,20 @@ status = "active"
 source = "västkustchips"
 target = "chips"
 reason = "Brand line of ordinary potato chips; the flavor rules for chips decide which varieties are plain."
+
+[[space_normalizations]]
+id = "runtime_space_normalization_tortilla_chips_tortillachips"
+status = "active"
+source = "tortilla chips"
+target = "tortillachips"
+reason = "Shops write tortilla chips as two words while recipes write tortillachips. Both must become the same word."
+
+[[space_normalizations]]
+id = "runtime_space_normalization_tortilla_chips_ost_tortillachipsost"
+status = "active"
+source = "tortilla chips ost"
+target = "tortillachipsost"
+reason = "Cheese flavored tortilla chips written as separate words, the same as the joined form."
 
 [[keyword_set_updates]]
 id = "runtime_important_short_keyword_add_hirs"

@@ -46,7 +46,6 @@ SOURCE_URL = "https://www.koket.se"
 
 import httpx
 from loguru import logger
-from utils.security import ssrf_safe_event_hook
 from typing import List, Dict, Optional, Tuple
 import asyncio
 import re
@@ -65,7 +64,7 @@ from scrapers.recipes._common import (
     JSON_LD_SCRIPT_PATTERN,
     _is_type, RecipeScrapeResult, incremental_attempt_limit,
     make_recipe_scrape_result, parse_iso8601_duration, recipe_target_reached,
-    StreamingRecipeSaver, finish_streaming_recipe_scrape, validate_image_url
+    StreamingRecipeSaver, finish_streaming_recipe_scrape, recipe_page_hooks, validate_image_url
 )
 from scrapers.recipes.url_discovery_cache import (
     record_non_recipe_url,
@@ -648,7 +647,7 @@ class KoketScraper:
             headers=self.headers,
             timeout=30.0,
             follow_redirects=True,
-            event_hooks={"request": [ssrf_safe_event_hook]}
+            event_hooks=recipe_page_hooks(stream_saver)
         ) as client:
 
             # Get all URLs sorted by lastmod

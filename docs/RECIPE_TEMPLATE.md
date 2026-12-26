@@ -329,6 +329,19 @@ upserts batches during the run and deletes stale source recipes only after the
 scrape finishes successfully. Cancelled runs do not flush pending unsaved
 recipes.
 
+A full fetch must never delete a recipe just because its page failed to load.
+Do these two things in every scraper that uses `StreamingRecipeSaver`:
+
+- Create the httpx client that reads recipe pages with
+  `event_hooks=recipe_page_hooks(stream_saver)`. It blocks internal addresses
+  like `ssrf_safe_event_hook` and also logs how every page request ended.
+- Call `stream_saver.mark_incomplete("...")` when a recipe list could not be
+  read, since the recipes on it were never tried.
+
+Recipes whose pages failed are then kept. If many pages failed, if the site
+refused us, or if many saved recipes suddenly could not be read, nothing is
+deleted and the user is told that the run was not complete.
+
 Always accept `quality_gate_callback` and pass it to
 `finish_streaming_recipe_scrape()`. The router/scheduler uses it to block unsafe
 full-sync finishes when run-history and current discovery diagnostics indicate a
@@ -1018,7 +1031,8 @@ inside your scrape loop. Finish through `finish_streaming_recipe_scrape()`, not
 `saver.finish()` directly, so failed/cancelled/no-new statuses and quality-gate
 blocks are handled consistently. In full/overwrite mode it upserts batches as
 they are found, then deletes stale source recipes only after the full scrape
-succeeds. Cancelled runs drop pending unsaved recipes and return cancelled
+succeeds and enough pages could be read (see `recipe_page_hooks()` in section 2b).
+Cancelled runs drop pending unsaved recipes and return cancelled
 status metadata.
 
 ### `parse_iso8601_duration(duration: str) -> Optional[int]`

@@ -823,6 +823,12 @@ only after `finish()` succeeds. If a full scrape fails or is cancelled, old
 recipes are kept. `finish(cancelled=True)` drops unsaved pending recipes instead
 of flushing them.
 
+Give the httpx client that reads recipe pages
+`event_hooks=recipe_page_hooks(stream_saver)` (from `scrapers.recipes._common`)
+instead of the plain SSRF hook. The saver then knows which pages failed to load
+and keeps those recipes. Call `stream_saver.mark_incomplete("...")` if a recipe
+list could not be read. When too much failed, a full fetch deletes nothing.
+
 `quality_gate_callback` is supplied by the router/scheduler. Always pass it to
 `finish_streaming_recipe_scrape()`. In enforce mode it can block the final
 streaming `finish()` step when discovery/parser diagnostics look unsafe, which
@@ -990,6 +996,8 @@ async with httpx.AsyncClient(
 ```
 
 This blocks requests to private networks (10.x.x.x, 192.168.x.x, 127.0.0.1, etc.) — protecting against servers that redirect to internal addresses.
+
+Recipe scrapers that save through `StreamingRecipeSaver` use `recipe_page_hooks(stream_saver)` for recipe pages instead. It includes the same protection.
 
 ### Timeout Constants
 

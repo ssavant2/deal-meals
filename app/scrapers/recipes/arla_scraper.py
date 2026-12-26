@@ -38,7 +38,6 @@ SOURCE_URL = "https://www.arla.se/recept/"
 
 import httpx
 from loguru import logger
-from utils.security import ssrf_safe_event_hook
 from typing import List, Dict, Optional
 import asyncio
 import re
@@ -59,7 +58,7 @@ from scrapers.recipes._common import (
     JSON_LD_SCRIPT_PATTERN,
     _is_type, RecipeScrapeResult, incremental_attempt_limit,
     make_recipe_scrape_result, parse_iso8601_duration, recipe_target_reached,
-    split_serving_lists, StreamingRecipeSaver, finish_streaming_recipe_scrape
+    split_serving_lists, StreamingRecipeSaver, finish_streaming_recipe_scrape, recipe_page_hooks
 )
 from scrapers.recipes.url_discovery_cache import (
     record_non_recipe_url,
@@ -521,6 +520,10 @@ class ArlaScraper:
                     logger.debug(f"   Rate limited, delay → {current_delay}s, re-queued: {url}")
                 else:
                     logger.debug(f"   Gave up after retry: {url}")
+                    if stream_saver:
+                        # Arla also answers 404 when it wants us to slow down, so
+                        # this must not count as a recipe that was removed.
+                        stream_saver.page_log.note_failure(url)
                     if record_discovery:
                         await asyncio.to_thread(
                             record_non_recipe_url,
@@ -610,7 +613,7 @@ class ArlaScraper:
             headers=self.headers,
             timeout=30.0,
             follow_redirects=True,
-            event_hooks={"request": [ssrf_safe_event_hook]},
+            event_hooks=recipe_page_hooks(stream_saver),
         ) as client:
 
             # Get all URLs from sitemap

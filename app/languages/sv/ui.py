@@ -740,6 +740,7 @@ UI = {
     'recipes.full_empty_kept': '0 recept hittades. Befintliga recept behölls.',
     'recipes.no_saveable_recipes_found': 'Inga nya sparbara recept hittades.',
     'recipes.no_recipes_found': 'Inga recept hittades.',
+    'recipes.full_partial_kept': 'Alla recept kunde inte hämtas. Det som hämtades är sparat och inga gamla recept togs bort.',
     'recipes.partial_result': 'Körningen gav ett delresultat. Kontrollera loggarna om antalet ser oväntat ut.',
     'recipes.fetch_failed': 'Recept kunde inte hämtas.',
     'recipes.quality_gate_blocked': 'Hämtningen stoppades eftersom källan gav ovanligt få recept. Befintliga recept behölls.',

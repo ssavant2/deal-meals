@@ -48,7 +48,6 @@ SOURCE_URL = "https://www.ica.se/recept/"
 
 import httpx
 from loguru import logger
-from utils.security import ssrf_safe_event_hook
 from typing import List, Dict, Optional, Tuple
 import asyncio
 import re
@@ -68,7 +67,7 @@ from scrapers.recipes._common import (
     JSON_LD_SCRIPT_PATTERN,
     _is_type, RecipeScrapeResult, incremental_attempt_limit,
     make_recipe_scrape_result, parse_iso8601_duration, recipe_target_reached,
-    split_serving_lists, StreamingRecipeSaver, finish_streaming_recipe_scrape
+    split_serving_lists, StreamingRecipeSaver, finish_streaming_recipe_scrape, recipe_page_hooks
 )
 from scrapers.recipes.url_discovery_cache import (
     record_non_recipe_url,
@@ -141,7 +140,11 @@ class IcaScraper:
 
     # ========== SITEMAP PARSING ==========
 
-    async def get_all_recipe_urls(self, client: httpx.AsyncClient) -> List[Tuple[str, str]]:
+    async def get_all_recipe_urls(
+        self,
+        client: httpx.AsyncClient,
+        stream_saver: Optional[StreamingRecipeSaver] = None,
+    ) -> List[Tuple[str, str]]:
         """
         Fetch all recipe URLs from ICA's sitemaps.
 
@@ -175,6 +178,8 @@ class IcaScraper:
 
             except Exception as e:
                 logger.error(f"Error fetching sitemap {sitemap_url}: {e}")
+                if stream_saver:
+                    stream_saver.mark_incomplete("a recipe list could not be fetched")
                 import traceback
                 logger.debug(traceback.format_exc())
 
@@ -379,7 +384,7 @@ class IcaScraper:
                     record_non_recipe_url,
                     source_name=DB_SOURCE_NAME,
                     url=url,
-                    reason="parse_error",
+                    reason=stream_saver.miss_reason(url),
                 )
                 self._discovery_recorded_non_recipe += 1
             await self._report_activity()
@@ -422,11 +427,11 @@ class IcaScraper:
             headers=self.headers,
             timeout=30.0,
             follow_redirects=True,
-            event_hooks={"request": [ssrf_safe_event_hook]}
+            event_hooks=recipe_page_hooks(stream_saver)
         ) as client:
 
             # Get all URLs sorted by lastmod
-            all_urls = await self.get_all_recipe_urls(client)
+            all_urls = await self.get_all_recipe_urls(client, stream_saver)
 
             if not all_urls:
                 logger.error("No recipe URLs found!")
