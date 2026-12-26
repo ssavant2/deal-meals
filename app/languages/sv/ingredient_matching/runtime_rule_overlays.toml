@@ -57,8 +57,8 @@ reason = "Panerad Alaska pollock is a fish finger / breaded fillet product — r
 id = "runtime_pnb_philadelphiaost"
 status = "active"
 keyword = "philadelphiaost"
-blockers = ["tomatsopp", "chips", "dessertost", "salad", "mediterranean", "kajmak", "pineapple", "almond", "chevre", "pepper", "4 peppar", "gäsene", "gasene"]
-reason = "Philadelphiaost route inherits the färskost flavor/other-product PNB blockers. Plant-based variants (vegansk/plant based/växtbaserad) are intentionally NOT blocked — a plain philadelphiaost/cream-cheese ingredient may match vego variants (substitute policy: material is irrelevant for a plain ingredient; only flavor/other-product words stay). Gäsene Mejeri produces only hard cheeses (Hushållsost, Västgötaost, Port Salut, Kumminost); their Vitlöksost is a hard garlic-infused cheese, not a cream cheese like Philadelphia."
+blockers = ["tomatsopp", "chips", "dessertost", "salad", "mediterranean", "kajmak", "pineapple", "almond", "chevre", "pepper", "4 peppar", "gäsene", "gasene", "vitlök", "örter", "garlic", "herbs", "paprika", "curry", "chili", "jalapeno", "tryffel", "blue", "blåmögel", "bleu", "peppar", "pepparrot", "gräslök", "vårlök", "chimichurri", "kantarell", "karljohan", "ramslök", "tomat", "basilika", "oliver", "grekisk", "västerbotten", "lax", "dill", "citron", "nöt", "milka", "choklad"]
+reason = "Philadelphiaost route inherits the färskost flavor/other-product PNB blockers. Plant-based variants (vegansk/plant based/växtbaserad) are intentionally NOT blocked — a plain philadelphiaost/cream-cheese ingredient may match vego variants (substitute policy: material is irrelevant for a plain ingredient; only flavor/other-product words stay). Gäsene Mejeri produces only hard cheeses (Hushållsost, Västgötaost, Port Salut, Kumminost); their Vitlöksost is a hard garlic-infused cheese, not a cream cheese like Philadelphia.; Flavored cream cheese is not plain philadelphiaost. Same flavors as for färskost, plus the flavors Philadelphia sells. A recipe that names the flavor still gets it."
 
 [[product_name_blockers]]
 id = "runtime_pnb_persiljestjalkar"
