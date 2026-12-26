@@ -183,8 +183,8 @@ reason = "Smaksatt mjölkdryck (Mjölk UHT med chokladsmak / chokladmjölk-dryck
 id = "runtime_pnb_coconut"
 status = "active"
 keyword = "coconut"
-blockers = ["pineapple", "nick", "skumtoppar", "chokladbar", "aminos"]
-reason = "Mirror of kokos PNB blockers — coconut is the English form extracted alongside kokos; PNB-lookup uses matched_keyword directly so the same blockers must be registered for both kokos and coconut to keep recipes like '400 ml kokosmjölk' from matching Nick Coconut-bar / Coconut Aminos / coconut chokladbar."
+blockers = ["pineapple", "nick", "skumtoppar", "chokladbar", "aminos", "coconut lime", "ikaffe"]
+reason = "Mirror of kokos PNB blockers — coconut is the English form extracted alongside kokos; PNB-lookup uses matched_keyword directly so the same blockers must be registered for both kokos and coconut to keep recipes like '400 ml kokosmjölk' from matching Nick Coconut-bar / Coconut Aminos / coconut chokladbar.; Coconut-flavored ready products and coffee drinks are not coconut."
 
 [[product_name_blockers]]
 id = "runtime_pnb_apelsinsmak"
@@ -1032,6 +1032,13 @@ status = "active"
 keyword = "tortillachips"
 blockers = ["sourcream", "sour cream", "bbq", "cheese", "chili", "jalapeno", "habanero"]
 reason = "Flavored tortilla chips are not plain tortilla chips."
+
+[[product_name_blockers]]
+id = "runtime_pnb_citrusfrukter"
+status = "active"
+keyword = "citrusfrukter"
+blockers = ["coconut"]
+reason = "Coconut/lime flavored ready products are not citrus fruit."
 
 [[false_positive_blockers]]
 id = "runtime_fpb_ingefara"
