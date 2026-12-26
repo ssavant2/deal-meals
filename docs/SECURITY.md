@@ -58,6 +58,11 @@ PostgreSQL port.
 
 - The app connects as `deal_meals_app`, not the PostgreSQL admin user.
 - The app role has no superuser or database-creation privileges.
+- The admin password is only passed to the database and to the short-lived
+  `migrate` container, which updates the schema and exits before `web` starts.
+  It publishes no ports. The `web` container never receives the password.
+- In development, the whole repository including `.env` is mounted in `web`, so
+  this separation only applies fully to the production setup.
 - The database initialization script grants table/sequence privileges required
   for normal app operation plus `TRUNCATE` for cache rebuilds.
 

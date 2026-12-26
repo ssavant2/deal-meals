@@ -183,7 +183,8 @@ docker compose pull && docker compose up -d
 ```
 
 If release notes mention changes to the standalone compose file, re-download
-`docker-compose.yml` before updating.
+`docker-compose.yml` before updating. This applies to 1.0.14; see
+[INSTALL.md](INSTALL.md#updating-an-existing-install).
 
 ## Development / Contributing
 

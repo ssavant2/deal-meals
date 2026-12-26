@@ -26,6 +26,11 @@ If a release note says the standalone compose file changed, download the new
 idle `app` service, run `docker compose up -d --remove-orphans` once so Docker
 removes that retired container.
 
+Release 1.0.14 changes the compose file: a short-lived `migrate` container now
+updates the database schema, and the web app no longer receives the database
+admin password. Your `.env` stays the same. An old compose file keeps working,
+but without this protection.
+
 ---
 
 ## Developer Install (from source)
@@ -145,6 +150,7 @@ docker compose logs web --tail 20
 |-------------------|-----------------|---------|---------|
 | `deal-meals-web` | `deal-meals-dev-web` | web | FastAPI web server |
 | `deal-meals-db` | `deal-meals-dev-db` | db | PostgreSQL database |
+| `deal-meals-migrate` | `deal-meals-dev-migrate` | migrate | Updates the database schema at `docker compose up`, then exits |
 | — | `deal-meals-dev-adminer` | adminer | Database admin UI (dev only, port 8071) |
 
 ## SSL/HTTPS
@@ -217,6 +223,15 @@ docker compose down -v
 
 ## Updating an existing install
 
+**Quick Install users updating to 1.0.14** also download the new compose file
+once, before the commands below. If you have edited `docker-compose.yml`, copy
+your changes to the new file:
+```bash
+cd /path/to/deal-meals
+cp docker-compose.yml docker-compose.yml.bak
+wget -O docker-compose.yml https://github.com/ssavant2/deal-meals/releases/latest/download/docker-compose.yml
+```
+
 **Quick Install users:**
 ```bash
 cd /path/to/deal-meals
@@ -237,14 +252,19 @@ docker compose up -d                  # Restart with new image
 ```
 
 Database schema changes for existing installs are applied by small idempotent
-startup migrations when needed. Fresh installs are still created from
-`database/init.sql`.
+startup migrations when needed. They run in the `migrate` container, which
+exits when it is done; `Exited (0)` in `docker compose ps -a` is normal. Fresh
+installs are still created from `database/init.sql`. To see the result:
+
+```bash
+docker compose logs migrate
+```
 
 The v1.0.6 startup migration removes the legacy memory-cache columns from
 `matching_preferences` when upgrading older databases. It records the migration
 in `deal_meals_schema_migrations` and will not run again after it has been
-applied. If the web container cannot use admin DB credentials from `.env`, it
-will log the exact SQL to run manually.
+applied. If the migration could not run, the web container logs the exact SQL to
+run manually.
 
 ## Cache Runtime (advanced)
 

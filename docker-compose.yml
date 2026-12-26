@@ -70,6 +70,41 @@ services:
       ADMINER_DEFAULT_SERVER: db
     restart: unless-stopped
 
+  # Runs once per "docker compose up", updates the database schema and exits.
+  # This is the only app container that receives the database admin password.
+  migrate:
+    container_name: deal-meals-migrate
+    image: ghcr.io/ssavant2/deal-meals:${DEAL_MEALS_VERSION:-latest}
+    mem_limit: 256m
+    pids_limit: 50
+    read_only: true
+    user: "1000:1000"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${DB_APP_USER:-deal_meals_app}:${DB_APP_PASSWORD:?Set DB_APP_PASSWORD in .env}@db:5432/${DB_NAME:-db_deal_meals}
+      DB_NAME: ${DB_NAME:-db_deal_meals}
+      DB_USER: ${DB_USER:-deal_meals_user}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      DATABASE_MIGRATION_URL: ${DATABASE_MIGRATION_URL:-}
+      DEAL_MEALS_VERSION: ${DEAL_MEALS_VERSION:-latest}
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ./app:/app:ro
+    working_dir: /app
+    entrypoint: ["python", "startup_migrations.py"]
+    restart: "no"
+
   web:
     container_name: deal-meals-web
     image: ghcr.io/ssavant2/deal-meals:${DEAL_MEALS_VERSION:-latest}
@@ -96,9 +131,16 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     env_file:
       - .env
     environment:
+      # env_file passes everything in .env. Blank the admin credentials here so
+      # the web app never gets them; only the migrate container needs them.
+      DB_USER: ""
+      DB_PASSWORD: ""
+      DATABASE_MIGRATION_URL: ""
       DATABASE_URL: postgresql://${DB_APP_USER:-deal_meals_app}:${DB_APP_PASSWORD:?DB_APP_PASSWORD required}@db:5432/${DB_NAME:-db_deal_meals}
       APP_PORT: ${APP_PORT:-20080}
       UVICORN_RELOAD: "false"

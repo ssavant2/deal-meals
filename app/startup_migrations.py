@@ -2,6 +2,11 @@
 
 Fresh databases are still created from database/init.sql. This module only
 handles safe, idempotent cleanup needed when an existing volume is upgraded.
+
+The compose files run this module once in the short-lived "migrate" container,
+which is the only app container that receives the database admin password. The
+web container calls run_startup_migrations() too, but without admin credentials
+it only checks the schema and logs what is missing.
 """
 
 from __future__ import annotations
@@ -1042,14 +1047,17 @@ def _run_allow_manual_scraper_run_history_mode(
         )
 
 
-def run_startup_migrations(release_version: str) -> None:
-    """Run one-off migrations that are safe during app startup."""
+def run_startup_migrations(release_version: str) -> bool:
+    """Run one-off migrations that are safe during app startup.
+
+    Returns False when a database error stopped the migrations.
+    """
     if not _version_can_run_startup_migrations(release_version):
         logger.debug(
             "Skipping startup migrations for release version {}",
             release_version or "<unknown>",
         )
-        return
+        return True
 
     engine_info = _get_migration_engine()
     try:
@@ -1068,6 +1076,48 @@ def run_startup_migrations(release_version: str) -> None:
         _run_allow_manual_scraper_run_history_mode(engine_info, release_version)
     except SQLAlchemyError as e:
         logger.warning(f"Startup migrations skipped after database error: {e}")
+        return False
     finally:
         if engine_info.should_dispose:
             engine_info.engine.dispose()
+
+    return True
+
+
+def _release_version_for_cli() -> str:
+    """Return the configured release, or the version baked into the image."""
+    configured = settings.deal_meals_version.strip()
+    if configured and configured.lower() != "latest":
+        return configured
+    try:
+        with open("/release_version") as version_file:
+            return version_file.read().strip() or configured
+    except FileNotFoundError:
+        return configured
+
+
+def main() -> int:
+    """Entry point for the one-shot "migrate" container.
+
+    Always exits with 0. The web container waits for this container to succeed,
+    and a failed migration (for example a wrong DB_PASSWORD) should not take down
+    an app that still works. The web container logs any missing schema itself.
+    """
+    try:
+        succeeded = run_startup_migrations(_release_version_for_cli())
+    except Exception as e:
+        logger.warning(f"Startup migrations failed: {e}")
+        succeeded = False
+
+    if succeeded:
+        logger.info("Database schema is up to date")
+    else:
+        logger.error(
+            "Database schema could not be updated. Check DB_USER and DB_PASSWORD "
+            "in .env, then run: docker compose up -d"
+        )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
